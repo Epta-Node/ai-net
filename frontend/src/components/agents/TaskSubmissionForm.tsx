@@ -297,21 +297,12 @@ export function TaskSubmissionForm() {
             rows={6}
             className={styles.textarea}
             aria-invalid={Boolean(errors.prompt)}
-            aria-describedby="prompt-error prompt-count"
+            aria-describedby={errors.prompt ? "prompt-error prompt-count" : "prompt-count"}
           />
-          <p
-            id="prompt-error"
-            className={styles.errorText}
-            data-testid="goal-error"
-            role="alert"
-          >
-            {errors.prompt?.message}
-          </p>
-          <p
-            id="prompt-count"
-            className={styles.budgetHelper}
-            aria-live="polite"
-          >
+          <div aria-live="polite">{errors.prompt?.message ? (
+            <p id="prompt-error" className={styles.errorText} data-testid="goal-error" role="alert">{errors.prompt.message}</p>
+          ) : null}</div>
+          <p id="prompt-count" className={styles.budgetHelper} aria-live="polite">
             {t("validation.promptCharacterCount", {
               count: watchedValues.prompt?.length ?? 0,
               max: 1000,

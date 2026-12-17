@@ -70,11 +70,10 @@ const TopNav: React.FC<TopNavProps> = ({
     return t('nav.dashboard')
   }
 
-  // `GABC…XYZ` — four leading and three trailing characters. Anything shorter
-  // is shown in full rather than truncated into something unreadable.
   const truncateKey = (key: string) => {
+    if (!key) return key
     if (key.length <= 10) return key
-    return `${key.slice(0, 4)}...${key.slice(-3)}`
+    return `${key.slice(0, 4)}…${key.slice(-3)}`
   }
 
   const networkLabel = network ? (NETWORK_LABELS[network] ?? network) : null
