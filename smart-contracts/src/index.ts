@@ -16,6 +16,7 @@ export * from './dispute/resolution';
 export * from './task_store/task_store';
 export * from './upgrade_manager/upgrade_manager';
 export * from './reputation/reputationClient';
+export * from './staking/stakingClient';
 export * from './dispute/disputeClient';
 
 // Type definitions
