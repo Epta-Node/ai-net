@@ -9,6 +9,7 @@ import { KpiCard } from '../components/dashboard/KpiCard';
 import { NetworkHealthBadge } from '../components/dashboard/NetworkHealthBadge';
 import { RecentTasksTable } from '../components/dashboard/RecentTasksTable';
 import { AgentWatchdogPanel } from '../components/dashboard/AgentWatchdogPanel';
+import { NetworkGraph } from '../components/dashboard/NetworkGraph';
 import { DashboardPanel } from '../components/dashboard/DashboardPanel';
 import { LastUpdated } from '../components/offline/LastUpdated';
 import { useToast } from '../hooks/useToast';
@@ -162,6 +163,8 @@ export const DashboardPage: React.FC = () => {
       </DashboardPanel>
       {/* Agent heartbeat health (Issue #379) */}
       <AgentWatchdogPanel />
+      {/* Live agent network topology (Issue #1022) */}
+      <NetworkGraph />
     </DashboardLayout>
   );
 };
