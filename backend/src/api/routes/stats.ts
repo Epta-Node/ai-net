@@ -1,10 +1,12 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { getStats, type DbClient } from '../../db/stats';
+import { countDlqItems } from '../../db/dlq';
+import type { DLQ } from '../../queue';
 import { StatsCache } from '../../utils/statsCache';
 import { AppError } from '../../errors';
 import { createLogger } from "../../utils/logger";
 
-export function createStatsRouter(db: DbClient) {
+export function createStatsRouter(db: DbClient, dlq?: DLQ) {
   const router = Router();
   const logger = createLogger({ module: "stats" });
   const cache = new StatsCache({
@@ -56,7 +58,10 @@ export function createStatsRouter(db: DbClient) {
   router.get('/', async (req: Request, res: Response, next: NextFunction) => {
     try {
       const stats = await cache.get();
-      return res.status(200).json(stats);
+      return res.status(200).json({
+        ...stats,
+        dlqSize: dlq ? dlq.size() : countDlqItems(db),
+      });
     } catch (error) {
       logger.error({ err: error }, "failed to load stats");
       next(new AppError('Unable to load stats', 500, 'STATS_LOAD_ERROR'));

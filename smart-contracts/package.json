@@ -17,6 +17,7 @@
     "codegen": "node scripts/codegen.mjs",
     "codegen:check": "node scripts/codegen.mjs && git diff --exit-code -- src/generated",
     "migration:dry-run": "node scripts/migration-dry-run.mjs",
+    "migration:estimate": "ts-node scripts/estimate-migration.ts",
     "audit:auth": "node scripts/auth-audit.mjs",
     "events:validate": "node scripts/events-validate.mjs",
     "events:codegen": "node scripts/events-codegen.mjs",
