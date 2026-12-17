@@ -4,6 +4,7 @@ import type { AgentRecord } from '../../types/api';
 import type { SortDir, SortKey } from '../../utils/agentRegistry';
 import { ReputationStars } from './ReputationStars';
 import { DataTable, type DataTableColumn, type SortDirection } from '../common/DataTable';
+import { StatusChip } from '../common/StatusChip';
 import { EmptyState } from '../common/EmptyState';
 import { Users, Plus } from 'lucide-react';
 import styles from './AgentTable.module.css';
@@ -94,13 +95,7 @@ export function AgentTable({
     {
       key: 'status',
       header: t('common.status'),
-      render: (agent) => (
-        <span
-          className={`${styles.status} ${agent.status === 'active' ? styles.statusActive : styles.statusInactive}`}
-        >
-          {t(`agent.status.${agent.status}`, { defaultValue: agent.status })}
-        </span>
-      ),
+      render: (agent) => <StatusChip status={agent.status} />,
     },
     {
       key: 'actions',

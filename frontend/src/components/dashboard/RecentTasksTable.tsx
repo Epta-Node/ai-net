@@ -2,6 +2,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { SkeletonTable } from '../common/Skeleton';
+import { StatusChip } from '../common/StatusChip';
 import styles from './RecentTasksTable.module.css';
 import type { TaskResponse } from '../../types/api';
 import { formatDateTime } from '../../utils/format';
@@ -48,7 +49,7 @@ export const RecentTasksTable: React.FC<Props> = ({ walletAddress, loading }) =>
 
   const columns: DataTableColumn<TaskResponse>[] = [
     { key: 'id', header: t('dashboard.recentTasks.taskId'), render: (task) => <span>{(task.id || task.taskId).slice(0, 8)}…</span> },
-    { key: 'status', header: t('common.status'), render: (task) => <span className={styles[task.status.toLowerCase()] || styles.default}>{task.status}</span> },
+    { key: 'status', header: t('common.status'), render: (task) => <StatusChip status={task.status} /> },
     { key: 'createdAt', header: t('dashboard.recentTasks.created'), render: (task) => <span>{formatDateTime(task.createdAt, i18n.language)}</span> },
     { key: 'action', header: t('dashboard.recentTasks.action'), render: (task) => <a href={`/tasks/${task.id || task.taskId}`} className={styles.viewLink}>{t('dashboard.recentTasks.view')}</a> },
   ];

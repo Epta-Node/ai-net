@@ -3,6 +3,7 @@ import { ExternalLink } from 'lucide-react'
 import type { AgentRecord } from '../../types/api'
 import { ReputationStars } from './ReputationStars'
 import { AgentReputationTrend } from './AgentReputationTrend'
+import { StatusChip } from '../common/StatusChip'
 import { useAgentReputation } from '../../hooks/useAgentReputation'
 import styles from './AgentDetailModal.module.css'
 import { Modal } from './Modal'
@@ -43,13 +44,7 @@ export function AgentDetailModal({ agent, onClose }: AgentDetailModalProps) {
           <div className={styles.field}>
             <dt>{t('common.status')}</dt>
             <dd>
-              <span
-                className={`${styles.status} ${
-                  agent.status === 'active' ? styles.statusActive : styles.statusInactive
-                }`}
-              >
-                {t(`agent.status.${agent.status}`, { defaultValue: agent.status })}
-              </span>
+              <StatusChip status={agent.status} />
             </dd>
           </div>
 
