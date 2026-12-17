@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
-import { ExternalLink } from 'lucide-react'
+import { BarChart3, ExternalLink } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import type { AgentRecord } from '../../types/api'
 import { ReputationStars } from './ReputationStars'
 import { AgentReputationTrend } from './AgentReputationTrend'
@@ -108,6 +109,15 @@ export function AgentDetailModal({ agent, onClose }: AgentDetailModalProps) {
           </div>
 
           </dl>
+
+          <Link
+            className={styles.txLink}
+            to={`/agents/${encodeURIComponent(agent.id)}/analytics`}
+            data-testid="agent-analytics-link"
+          >
+            <BarChart3 size={14} aria-hidden="true" />
+            {t('agent.modal.viewAnalytics')}
+          </Link>
 
           {reputation && reputation.history && reputation.history.length > 0 && (
             <section aria-label={t('agent.modal.reputationTrend', { defaultValue: 'Reputation trend' })}>

@@ -158,6 +158,7 @@
   "agent.table.emptyTitle": "未找到智能体",
   "agent.table.emptySubtext": "没有已注册的智能体符合你的筛选条件。",
   "agent.modal.endpoint": "端点",
+  "agent.modal.viewAnalytics": "查看分析",
   "agent.modal.registrationTx": "注册交易",
   "agent.design.outputsTitle": "设计输出与线框图（{{total}}）",
   "agent.design.colorPalette": "配色样本",

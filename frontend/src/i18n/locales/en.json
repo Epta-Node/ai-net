@@ -158,6 +158,7 @@
   "agent.table.emptyTitle": "No agents found",
   "agent.table.emptySubtext": "No registered agents match your filters.",
   "agent.modal.endpoint": "Endpoint",
+  "agent.modal.viewAnalytics": "View analytics",
   "agent.modal.registrationTx": "Registration Transaction",
   "agent.design.outputsTitle": "Design Outputs & Wireframes ({{total}})",
   "agent.design.colorPalette": "Color Palette Swatches",
