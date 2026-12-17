@@ -506,5 +506,20 @@
   "wallet.connectModal.notInstalled": "未安装 Freighter。它会将你的私钥保存在扩展内，本应用永远不会接触到它。",
   "wallet.connectModal.advanced": "高级：导入私钥",
   "wallet.connectModal.manualTestnetOnly": "私钥导入仅在测试网可用。请改用 Freighter。",
-  "wallet.freighterMainnetBlocked": "Freighter 当前为主网。请将 Freighter 切换到测试网后重试。"
+  "wallet.freighterMainnetBlocked": "Freighter 当前为主网。请将 Freighter 切换到测试网后重试。",
+  "export.downloadReport": "下载报告",
+  "export.preparingReport": "正在准备报告…",
+  "export.downloadJson": "下载为 JSON",
+  "export.downloadingJson": "正在下载…",
+  "export.taskStillRunning": "任务仍在运行",
+  "export.reportProgress": "报告下载进度",
+  "export.jsonProgress": "JSON 下载进度",
+  "export.previewTitle": "报告预览",
+  "export.previewFrameTitle": "任务 {{id}} 的 PDF 报告",
+  "export.download": "下载",
+  "export.close": "关闭",
+  "export.error.forbidden": "你不是此任务的所有者",
+  "export.error.network": "网络错误：无法下载报告。请检查网络连接后重试。",
+  "export.error.notFound": "未找到任务",
+  "export.error.generic": "无法下载报告。"
 }

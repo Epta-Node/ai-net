@@ -484,5 +484,20 @@
   "wallet.connectModal.notInstalled": "Freighter is not installed. It keeps your secret key inside the extension, so this app never sees it.",
   "wallet.connectModal.advanced": "Advanced: Import Secret Key",
   "wallet.connectModal.manualTestnetOnly": "Secret key import is only available on testnet. Use Freighter instead.",
-  "wallet.freighterMainnetBlocked": "Freighter is set to Mainnet. Switch Freighter to Testnet and try again."
+  "wallet.freighterMainnetBlocked": "Freighter is set to Mainnet. Switch Freighter to Testnet and try again.",
+  "export.downloadReport": "Download Report",
+  "export.preparingReport": "Preparing report…",
+  "export.downloadJson": "Download as JSON",
+  "export.downloadingJson": "Downloading…",
+  "export.taskStillRunning": "Task still running",
+  "export.reportProgress": "Report download progress",
+  "export.jsonProgress": "JSON download progress",
+  "export.previewTitle": "Report preview",
+  "export.previewFrameTitle": "PDF report for task {{id}}",
+  "export.download": "Download",
+  "export.close": "Close",
+  "export.error.forbidden": "You do not own this task",
+  "export.error.network": "Network error: could not download the report. Check your connection and try again.",
+  "export.error.notFound": "Task not found",
+  "export.error.generic": "Could not download the report."
 }

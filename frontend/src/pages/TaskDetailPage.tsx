@@ -15,6 +15,7 @@ import { Skeleton, SkeletonText } from '../components/common/Skeleton';
 import { DAGPreview } from '../components/agents/DAGPreview';
 import { NodeDetailPanel, type NodeDetailData } from '../components/agents/NodeDetailPanel';
 import { AlertCircle, CheckCircle2, Play, RefreshCw } from 'lucide-react';
+import { DownloadReportButton } from '../components/dashboard/DownloadReportButton';
 
 /**
  * Context-aware skeleton that mirrors the task detail layout (header, DAG
@@ -362,6 +363,7 @@ const TaskDetailPage: React.FC = () => {
           <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
             {`${t('common.status')}: ${task?.status || 'queued'}. ${t('page.task.wsStatus', { status: wsBadge.label })}`}
           </span>
+          {id && <DownloadReportButton taskId={id} status={task?.status} />}
           <button
             onClick={refetch}
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-[var(--surface-elevated)] hover:bg-[var(--surface-muted)] border border-[var(--border-strong)] transition"

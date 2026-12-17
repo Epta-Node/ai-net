@@ -484,5 +484,20 @@
   "wallet.connectModal.notInstalled": "Freighter no está instalado. Mantiene tu clave secreta dentro de la extensión, así que esta aplicación nunca la ve.",
   "wallet.connectModal.advanced": "Avanzado: importar clave secreta",
   "wallet.connectModal.manualTestnetOnly": "La importación de clave secreta solo está disponible en testnet. Usa Freighter.",
-  "wallet.freighterMainnetBlocked": "Freighter está en Mainnet. Cambia Freighter a Testnet e inténtalo de nuevo."
+  "wallet.freighterMainnetBlocked": "Freighter está en Mainnet. Cambia Freighter a Testnet e inténtalo de nuevo.",
+  "export.downloadReport": "Descargar informe",
+  "export.preparingReport": "Preparando informe…",
+  "export.downloadJson": "Descargar como JSON",
+  "export.downloadingJson": "Descargando…",
+  "export.taskStillRunning": "La tarea sigue en ejecución",
+  "export.reportProgress": "Progreso de descarga del informe",
+  "export.jsonProgress": "Progreso de descarga del JSON",
+  "export.previewTitle": "Vista previa del informe",
+  "export.previewFrameTitle": "Informe PDF de la tarea {{id}}",
+  "export.download": "Descargar",
+  "export.close": "Cerrar",
+  "export.error.forbidden": "No eres el propietario de esta tarea",
+  "export.error.network": "Error de red: no se pudo descargar el informe. Revisa tu conexión e inténtalo de nuevo.",
+  "export.error.notFound": "Tarea no encontrada",
+  "export.error.generic": "No se pudo descargar el informe."
 }
