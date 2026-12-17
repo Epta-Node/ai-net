@@ -14,6 +14,7 @@ members = [
     "contracts/price_oracle",
     "test-utils",
     "tests/integration",
+    "tests/fuzz",
 ]
 resolver = "2"
 

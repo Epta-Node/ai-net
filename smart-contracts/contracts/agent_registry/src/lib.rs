@@ -285,6 +285,8 @@ pub enum DataKey {
     BondRewardPool,
     /// Contract authorized to slash bonds after a verified dispute ruling.
     DisputeResolver,
+    /// Trusted cross-contract callers allowlist (contract address -> true).
+    TrustedCaller(Address),
     /// Agent bond is reserved while its single active dispute is unresolved.
     DisputeBondLock(Symbol),
     MultisigConfig,
@@ -518,9 +520,22 @@ fn require_dispute_resolver(env: &Env, caller: &Address) -> Result<(), Error> {
         .storage()
         .instance()
         .get(&DataKey::DisputeResolver)
-        .ok_or(Error::NotAdmin)?;
+        .ok_or(Error::UnauthorizedCaller)?;
     if caller != &resolver {
-        return Err(Error::NotAdmin);
+        return Err(Error::UnauthorizedCaller);
+    }
+    require_trusted_contract(env, caller)?;
+    Ok(())
+}
+
+fn require_trusted_contract(env: &Env, caller: &Address) -> Result<(), Error> {
+    let trusted: bool = env
+        .storage()
+        .instance()
+        .get(&DataKey::TrustedCaller(caller.clone()))
+        .unwrap_or(false);
+    if !trusted {
+        return Err(Error::UnauthorizedCaller);
     }
     Ok(())
 }
@@ -1668,6 +1683,7 @@ impl AgentRegistryContract {
     /// Returns a list of [`DiscoveryResult`] structs ordered descending by composite score.
     /// Results are cached in temporary storage for gas efficiency within the same transaction.
     pub fn discover_agents(env: Env, query: DiscoveryQuery) -> Vec<DiscoveryResult> {
+        // AUTH_PERMISSIONLESS: read-only discovery query; cache/stats writes are bounded bookkeeping.
         let cache_key = DataKey::DiscoveryCache(query.clone());
 
         // 1. Re-query within same transaction is served free from temporary storage cache
@@ -2104,12 +2120,40 @@ impl AgentRegistryContract {
         env.storage()
             .instance()
             .set(&DataKey::DisputeResolver, &resolver);
+        // Resolver must be explicitly trusted for cross-contract calls.
+        env.storage()
+            .instance()
+            .set(&DataKey::TrustedCaller(resolver.clone()), &true);
         env.events().publish(
             (symbol_short!("registry"), symbol_short!("dispute")),
             resolver.clone(),
         );
         audit::record(&env, &admin, symbol_short!("dispute"), None, 0);
         Ok(())
+    }
+
+    /// Admin: manage trusted cross-contract caller allowlist.
+    pub fn set_trusted_contract(env: Env, contract: Address, trusted: bool) -> Result<(), Error> {
+        let admin = require_admin(&env)?;
+        let key = DataKey::TrustedCaller(contract.clone());
+        if trusted {
+            env.storage().instance().set(&key, &true);
+        } else {
+            env.storage().instance().remove(&key);
+        }
+        env.events().publish(
+            (symbol_short!("registry"), symbol_short!("trust")),
+            (contract, trusted),
+        );
+        audit::record(&env, &admin, symbol_short!("trust"), None, 0);
+        Ok(())
+    }
+
+    pub fn is_trusted_contract(env: Env, contract: Address) -> bool {
+        env.storage()
+            .instance()
+            .get(&DataKey::TrustedCaller(contract))
+            .unwrap_or(false)
     }
 
     /// Add collateral to an active agent's bond. The caller must be the owner.
@@ -2131,6 +2175,7 @@ impl AgentRegistryContract {
             .persistent()
             .get(&agent_key)
             .ok_or(Error::NotFound)?;
+        agent.owner.require_auth();
         let mut record = bond::load(&env, &agent_id)?;
         if record.status == bond::BondStatus::Cooldown {
             return Err(Error::CooldownNotElapsed);
@@ -2314,6 +2359,7 @@ impl AgentRegistryContract {
             .persistent()
             .get(&agent_key)
             .ok_or(Error::NotFound)?;
+        agent.owner.require_auth();
         let mut record = bond::load(&env, &agent_id)?;
         if record.status == bond::BondStatus::Cooldown {
             return Err(Error::CooldownNotElapsed);
@@ -2512,6 +2558,7 @@ impl AgentRegistryContract {
             .persistent()
             .get(&agent_key)
             .ok_or(Error::NotFound)?;
+        record.owner.require_auth();
 
         let old_price_stroops = record.price_stroops;
         record.price_stroops = new_price;
@@ -2815,11 +2862,13 @@ impl AgentRegistryContract {
     /// Record task completion for an agent's analytics.
     pub fn record_task_completion(
         env: Env,
+        caller: Address,
         agent_id: Symbol,
         success: bool,
         response_time: u32,
         earnings: i128,
     ) -> Result<(), Error> {
+        require_coordinator_or_admin(&env, &caller)?;
         let key = DataKey::AgentMetrics(agent_id.clone());
         let mut metrics: AgentMetrics =
             env.storage()
@@ -2914,6 +2963,7 @@ impl AgentRegistryContract {
 
     /// Get top N agents by a configurable metric.
     pub fn get_leaderboard(env: Env, metric: Symbol, limit: u32) -> Vec<LeaderboardEntry> {
+        // AUTH_PERMISSIONLESS: read-only leaderboard view over public metrics.
         let tasks_sym = Symbol::new(&env, "total_tasks");
         let earnings_sym = Symbol::new(&env, "total_earnings");
         let success_sym = Symbol::new(&env, "successful_tasks");
@@ -3082,11 +3132,13 @@ impl AgentRegistryContract {
     /// Check SLA compliance for an agent and apply penalties/bonuses.
     pub fn check_sla_compliance(
         env: Env,
+        caller: Address,
         agent_id: Symbol,
         actual_response_time: u32,
         actual_uptime: u32,
         actual_quality: u32,
     ) -> Result<bool, Error> {
+        require_coordinator_or_admin(&env, &caller)?;
         let metrics_key = DataKey::AgentMetrics(agent_id.clone());
         let mut metrics: AgentMetrics = env
             .storage()

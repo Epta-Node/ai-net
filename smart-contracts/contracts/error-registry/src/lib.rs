@@ -165,6 +165,7 @@ impl ErrorRegistryContract {
         old_version: String,
         new_version: String,
     ) -> Result<(), Error> {
+        let _admin = require_admin(&env)?;
         env.storage()
             .instance()
             .set(&DataKey::Version, &new_version);
@@ -281,6 +282,7 @@ impl ErrorRegistryContract {
         ttl_seconds: u64,
     ) -> Result<(), Error> {
         require_not_paused(&env)?;
+        // AUTH_PERMISSIONLESS: error ingestion is open; records are append-only and TTL-bounded.
         validate_ttl(ttl_seconds)?;
 
         let error_key = DataKey::Record(error_id.clone());
@@ -397,6 +399,7 @@ impl ErrorRegistryContract {
 
     /// Return a map from error code to count of active errors under that code.
     pub fn get_error_stats(env: Env) -> Map<u32, u32> {
+        // AUTH_PERMISSIONLESS: read-only aggregate over public error records.
         let now = env.ledger().timestamp();
         let all_ids: Vec<BytesN<32>> = env
             .storage()
@@ -418,6 +421,7 @@ impl ErrorRegistryContract {
     }
 
     pub fn cleanup_expired_errors(env: Env, max_batch: u32) -> CleanupStats {
+        // AUTH_PERMISSIONLESS: anyone may pay rent-reclaiming cleanup for expired records.
         let now = env.ledger().timestamp();
         let batch = resolve_batch(max_batch);
 
