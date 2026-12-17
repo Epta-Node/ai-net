@@ -32,4 +32,6 @@ export interface StatsResponse {
   xlmLast7d: TimePoint[];
   /** LLM spend rollup. */
   cost: CostTotalsSummary;
+  /** Non-replayed dead-letter items awaiting inspection (#1037). */
+  dlqSize?: number;
 }

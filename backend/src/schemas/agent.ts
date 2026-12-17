@@ -29,6 +29,7 @@ export const priceXlmSchema = z.coerce.number().nonnegative();
  * drift apart.
  */
 export { RegisterAgentSchema as registerAgentSchema } from "../api/schemas/agent.schema";
+export { RegisterAgentSchema as registerAgentSchema } from "../api/schemas/agent.schema";
 export type { RegisterAgentInput } from "../api/schemas/agent.schema";
 
 /**

@@ -19,8 +19,22 @@
  *                                     return how many rows went away.
  */
 
+import type Database from 'better-sqlite3';
 import type { Job, JobStore } from './jobStore';
 import { createLogger } from '../utils/logger';
+import {
+  countDlqItems,
+  deleteDlqItem,
+  ensureDlqTable,
+  getDlqItem,
+  insertDlqItem,
+  listDlqItems,
+  markDlqReplayed,
+  purgeDlqItems,
+  type DLQItem,
+} from '../db/dlq';
+
+export type { DLQItem } from '../db/dlq';
 
 type EventBusModule = typeof import('../coordinator/eventBus');
 
@@ -207,4 +221,69 @@ export function createDeadLetterQueue(
   options?: DeadLetterQueueOptions
 ): DeadLetterQueue {
   return new DeadLetterQueue(store, options);
+}
+
+const RETENTION_DAYS = 30;
+const RETENTION_INTERVAL_MS = 60 * 60 * 1000;
+
+/**
+ * Poison-message DLQ backed by the dedicated `dlq_items` table (issue #1037).
+ *
+ * Unlike {@link DeadLetterQueue}, which mirrors the job row's `dead-letter`
+ * status, these records keep the original payload and failure context even
+ * after the job row is replayed or purged, so inspectors can replay or delete
+ * individual poison messages later.
+ */
+export class DLQ {
+  constructor(private readonly db: Database.Database) {
+    ensureDlqTable(db);
+  }
+
+  enqueue(item: DLQItem): boolean {
+    return insertDlqItem(this.db, item);
+  }
+
+  list(taskId?: string): DLQItem[] {
+    return listDlqItems(this.db, taskId);
+  }
+
+  get(id: string): DLQItem | undefined {
+    return getDlqItem(this.db, id);
+  }
+
+  /** @returns `false` when the item is missing or was already replayed. */
+  replay(id: string): boolean {
+    return markDlqReplayed(this.db, id);
+  }
+
+  delete(id: string): boolean {
+    return deleteDlqItem(this.db, id);
+  }
+
+  /** Current number of non-replayed items, as exposed on `/api/stats`. */
+  size(): number {
+    return countDlqItems(this.db);
+  }
+
+  purge(olderThanDays = RETENTION_DAYS, now = Date.now()): number {
+    const cutoff = new Date(now - olderThanDays * 24 * 60 * 60 * 1000).toISOString();
+    return purgeDlqItems(this.db, cutoff);
+  }
+
+  /** Start the hourly retention sweep. Returns a stop function for tests. */
+  startRetentionJob(intervalMs = RETENTION_INTERVAL_MS): () => void {
+    const timer = setInterval(() => {
+      try {
+        this.purge();
+      } catch (err) {
+        logger.error({ err }, 'DLQ retention sweep failed');
+      }
+    }, intervalMs);
+    timer.unref?.();
+    return () => clearInterval(timer);
+  }
+}
+
+export function createDlq(db: Database.Database): DLQ {
+  return new DLQ(db);
 }

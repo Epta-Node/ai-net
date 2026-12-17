@@ -10,7 +10,7 @@ import {
   recordRetryLag,
   type RandomFn,
 } from "./backoff";
-import { DeadLetterQueue } from "./dlq";
+import { DeadLetterQueue, DLQ } from "./dlq";
 import { recordJobProcessed } from "./metrics";
 
 const logger = createLogger({ component: "job-worker" });
@@ -50,6 +50,8 @@ export interface JobWorkerOptions {
   /** Randomness source for backoff jitter; defaults to `Math.random`. */
   random?: RandomFn;
   autoStart?: boolean;
+  /** Poison-message store; when supplied, final failures are recorded there. */
+  dlq?: DLQ;
   /**
    * Unique id stamped on every job this worker claims, so its heartbeats and
    * shutdown only ever touch its own rows (issue #648). Defaults to
@@ -86,6 +88,7 @@ export class JobWorker {
    * worker already relied on — plus the `job.dead_lettered` event emission.
    */
   private readonly deadLetterQueue: DeadLetterQueue;
+  private readonly dlq?: DLQ;
 
   /** Id stamped on every lease this worker takes (issue #648). */
   public readonly workerId: string;
@@ -128,6 +131,7 @@ export class JobWorker {
     }
     this.workerId = options.workerId ?? `${os.hostname()}-${process.pid}-${nanoid(6)}`;
     this.deadLetterQueue = new DeadLetterQueue(this.store, { emitEvents: true });
+    this.dlq = options.dlq;
 
     if (options.autoStart) {
       this.start();
@@ -401,6 +405,19 @@ export class JobWorker {
         // poison message can never be re-claimed by the main queue.
         this.deadLetterQueue.push(job, error, { attempts, maxAttempts: maxAllowedAttempts });
         recordJobDeadLetter();
+        this.dlq?.enqueue({
+          id: job.id,
+          taskId: job.taskId,
+          nodeId:
+            (job.payload as { nodeId?: string } | null)?.nodeId ??
+            job.leaseOwner ??
+            "unknown",
+          payload: job.payload,
+          failureReason: errorMessage,
+          attemptCount: attempts,
+          deadAt: new Date().toISOString(),
+          replayedAt: null,
+        });
 
         logger.error(
           {

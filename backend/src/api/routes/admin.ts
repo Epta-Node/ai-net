@@ -1,6 +1,6 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
-import { getGlobalJobQueue, type JobQueue, type JobStatus } from "../../queue";
+import { getGlobalJobQueue, type DLQ, type JobQueue, type JobStatus } from "../../queue";
 import { tracingService } from "../../services/tracing";
 import { adminAuthMiddleware } from "../middleware/auth";
 import {
@@ -99,6 +99,8 @@ export interface AdminRouterOptions {
   reconciliation?: ReconciliationRouterOptions;
   /** Agent watchdog whose status is served at `/watchdog/status` (#804). */
   watchdog?: { getStatus: () => WatchdogStatus };
+  /** Dedicated poison-message DLQ served at `/api/admin/dlq` (#1037). */
+  dlq?: DLQ;
 }
 
 function asyncHandler(
@@ -137,6 +139,7 @@ function getReconciliationService(options?: ReconciliationRouterOptions): Reconc
 export function createAdminRouter(options: AdminRouterOptions = {}): Router {
   const router = Router();
   const jobQueue = options.queue ?? getGlobalJobQueue();
+  const dlq = options.dlq;
   const reconciliationService = getReconciliationService(options.reconciliation);
 
   router.use(adminAuthMiddleware);
@@ -924,7 +927,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
   // The queue sub-router is mounted once, at `/api/admin/queue`, by the app
   // factory. Mounting it here as well used to expose a duplicated
   // `/api/admin/queue/queue/*` tree and shadowed the canonical paths.
-  router.use("/", createAdminQueueRouter(jobQueue));
+  router.use("/", createAdminQueueRouter(jobQueue, dlq));
 
   router.use((err: Error, _req: Request, _res: Response, next: NextFunction) => {
     logger.error({ err }, "admin operation failed");
@@ -934,7 +937,7 @@ export function createAdminRouter(options: AdminRouterOptions = {}): Router {
   return router;
 }
 
-export function createAdminQueueRouter(queue?: JobQueue): Router {
+export function createAdminQueueRouter(queue?: JobQueue, dlq?: DLQ): Router {
   const router = Router();
   const jobQueue = queue ?? getGlobalJobQueue();
 
@@ -1495,7 +1498,7 @@ export function createAdminQueueRouter(queue?: JobQueue): Router {
    */
   router.get("/dlq", (req: Request, res: Response, next: NextFunction) => {
     const parsed = jobListQuerySchema
-      .pick({ page: true, pageSize: true })
+      .pick({ page: true, pageSize: true, taskId: true })
       .safeParse(req.query);
     if (!parsed.success) {
       next(new ValidationError(
@@ -1506,8 +1509,19 @@ export function createAdminQueueRouter(queue?: JobQueue): Router {
       return;
     }
 
-    const { page, pageSize } = parsed.data;
-    res.json(jobQueue.getDeadLetterQueue().list({ page, pageSize }));
+    const { page, pageSize, taskId } = parsed.data;
+    const pageResult = jobQueue.getDeadLetterQueue().list({ page, pageSize });
+    const items = dlq
+      ? dlq.list(taskId)
+      : [];
+    res.json({
+      ...pageResult,
+      deadLetters: taskId
+        ? pageResult.deadLetters.filter((entry) => entry.taskId === taskId)
+        : pageResult.deadLetters,
+      items,
+      taskId: taskId ?? null,
+    });
   });
 
   router.delete("/dlq", (req: Request, res: Response, next: NextFunction) => {
@@ -1579,6 +1593,16 @@ export function createAdminQueueRouter(queue?: JobQueue): Router {
    */
   router.post("/dlq/:jobId/replay", (req: Request, res: Response) => {
     const jobId = req.params.jobId;
+    const item = dlq?.get(jobId);
+    if (item?.replayedAt) {
+      res.status(409).json({
+        error: {
+          code: "CONFLICT",
+          message: `DLQ item ${jobId} was already replayed`,
+        },
+      });
+      return;
+    }
     const requeued = jobQueue.getDeadLetterQueue().replay(jobId);
 
     if (!requeued) {
@@ -1587,6 +1611,7 @@ export function createAdminQueueRouter(queue?: JobQueue): Router {
       });
       return;
     }
+    if (item && dlq) dlq.replay(jobId);
 
     recordAdminAudit({
       at: new Date().toISOString(),
@@ -1603,8 +1628,37 @@ export function createAdminQueueRouter(queue?: JobQueue): Router {
       success: true,
       status: "requeued",
       jobId,
+      item: item ? dlq?.get(jobId) : undefined,
       message: `Dead-letter job ${jobId} replayed`,
     });
+  });
+
+  router.delete("/dlq/:id", (req: Request, res: Response) => {
+    const expectedKey = config.ADMIN_API_KEY;
+    const providedKey = req.header("X-Admin-Key");
+    if (!expectedKey || providedKey !== expectedKey) {
+      res.status(401).json({
+        error: { code: "UNAUTHORIZED", message: "Invalid or missing X-Admin-Key header" },
+      });
+      return;
+    }
+    if (!dlq?.delete(req.params.id)) {
+      res.status(404).json({
+        error: { code: "NOT_FOUND", message: `DLQ item ${req.params.id} not found` },
+      });
+      return;
+    }
+    recordAdminAudit({
+      at: new Date().toISOString(),
+      actor: actorFromRequest(req),
+      action: "queue.dlq.delete",
+      target: req.params.id,
+      statusCode: 200,
+      requestId:
+        (res.locals.requestId as string | undefined) ??
+        (res.locals.correlationId as string | undefined),
+    });
+    res.json({ success: true, deleted: true, id: req.params.id });
   });
 
   /**
