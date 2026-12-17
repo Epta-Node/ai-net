@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react'
 import { useTranslation, Trans } from 'react-i18next'
 import { QRCodeSVG } from 'qrcode.react'
+import WidgetErrorBoundary from '../components/common/WidgetErrorBoundary'
 import { Wallet, ExternalLink } from 'lucide-react'
 import { useWallet } from '../context/WalletContext'
 import { useWalletBalance } from '../hooks/useWalletBalance'
@@ -269,7 +270,9 @@ function WalletPage() {
 
         <div className={styles.publicKeySection}>
           <div className={styles.qrCode}>
-            <QRCodeSVG value={publicKey} size={100} level="M" />
+            <WidgetErrorBoundary label="Wallet QR code">
+              <QRCodeSVG value={publicKey} size={100} level="M" />
+            </WidgetErrorBoundary>
           </div>
           <div className={styles.addressSection}>
             <p className={styles.addressLabel}>{t('wallet.publicKey')}</p>
