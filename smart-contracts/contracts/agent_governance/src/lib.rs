@@ -964,6 +964,7 @@ impl AgentGovernanceContract {
     /// proposal is placed in the timelock queue and can be executed only after
     /// PROPOSAL_TIMELOCK_SECS (48 hours) have elapsed.
     pub fn queue_proposal(env: Env, proposal_id: u64) -> Result<(), Error> {
+        // AUTH_PERMISSIONLESS: permissionless keeper call; state transitions are guarded by proposal status/timing.
         require_initialized(&env)?;
 
         let prop_key = DataKey::Proposal(proposal_id);
@@ -1048,7 +1049,9 @@ impl AgentGovernanceContract {
     /// has elapsed. If the proposal is in `Active` state, quorum and majority are
     /// evaluated first; failing votes mark the proposal `Failed`, while passing votes
     /// execute the payload. The status becomes `Executed` only if invocation succeeded.
+    /// AUTH_PERMISSIONLESS: permissionless keeper call; execution is constrained by queued/active state + timelock/quorum checks.
     pub fn execute_proposal(env: Env, proposal_id: u64) -> Result<ProposalStatus, Error> {
+        // AUTH_PERMISSIONLESS: permissionless keeper call; execution is constrained by queued/active state + timelock/quorum checks.
         require_initialized(&env)?;
 
         let prop_key = DataKey::Proposal(proposal_id);

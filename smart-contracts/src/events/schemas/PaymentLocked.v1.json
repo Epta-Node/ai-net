@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "PaymentLocked.v1.json",
+  "title": "PaymentLockedV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["task_id", "payer", "amount_stroops"],
+  "properties": {
+    "task_id": { "type": "string" },
+    "payer": { "type": "string" },
+    "amount_stroops": { "type": "string" },
+    "asset": { "type": "string" }
+  }
+}

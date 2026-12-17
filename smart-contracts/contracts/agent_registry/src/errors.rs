@@ -83,6 +83,8 @@ pub enum Error {
     NoVersionsFound = 41,
     /// The requested agent version does not exist.
     VersionNotFound = 42,
+    /// Cross-contract caller is not in the trusted contracts allowlist.
+    UnauthorizedCaller = 43,
 }
 
 impl Error {
@@ -131,6 +133,7 @@ impl Error {
             40 => Some(Error::InvalidVersion),
             41 => Some(Error::NoVersionsFound),
             42 => Some(Error::VersionNotFound),
+            43 => Some(Error::UnauthorizedCaller),
             _ => None,
         }
     }
