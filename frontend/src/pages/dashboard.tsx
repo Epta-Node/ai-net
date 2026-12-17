@@ -2,6 +2,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate } from 'react-router-dom';
+import { getErrorMessage } from '../utils/apiErrors';
 import { useWallet } from '../hooks/useWallet';
 import { useNetworkStats } from '../hooks/useNetworkStats';
 import { DashboardLayout } from '../components/dashboard/DashboardLayout';
@@ -76,7 +77,7 @@ export const DashboardPage: React.FC = () => {
       // i18n.t so the toast uses the current language without re-running the
       // effect on every language change.
       showToast(
-        i18n.t('page.dashboard.statsError', { error: error.message || String(error) }),
+        i18n.t('page.dashboard.statsError', { error: getErrorMessage(error, String(error)) }),
         'error'
       );
     }
