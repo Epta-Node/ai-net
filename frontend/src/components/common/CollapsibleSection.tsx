@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ChevronDown, ChevronRight } from 'lucide-react';
+import { formatNumber } from '../../utils/format';
 
 export interface CollapsibleSectionProps {
   title?: string;
@@ -20,6 +22,7 @@ export const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
   className = '',
   style = {},
 }) => {
+  const { i18n } = useTranslation();
   const isLongContent = contentLength !== undefined ? contentLength > maxLength : false;
   const initialOpen = defaultOpen !== undefined ? defaultOpen : !isLongContent;
   const [isOpen, setIsOpen] = useState<boolean>(initialOpen);
@@ -77,7 +80,7 @@ export const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
                 borderRadius: '4px',
               }}
             >
-              {contentLength.toLocaleString()} chars
+              {formatNumber(contentLength, i18n.language)} chars
             </span>
           )}
           <span style={{ fontSize: '0.75rem', color: 'var(--accent-cyan, #38bdf8)', fontWeight: 500 }}>

@@ -105,8 +105,10 @@ const TaskHistoryPage: React.FC = () => {
     return <TaskHistoryPageSkeleton />;
   }
 
-  // #879: empty state when user has no task history
-  if (!loading && allTasks.length === 0) {
+  // #879: empty state when user has no task history. Keep errors visible:
+  // a failed first load has zero tasks too, and must show the retryable error
+  // state rather than pretending the history is empty.
+  if (!loading && allTasks.length === 0 && !error) {
     return (
       <div className={styles.page}>
         <div style={{ padding: '4rem 0', textAlign: 'center' }}>

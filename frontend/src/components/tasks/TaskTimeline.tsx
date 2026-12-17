@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { formatDate, formatDecimal, formatTime } from '../../utils/format';
 import {
   CheckCircle2,
   XCircle,
@@ -150,6 +152,7 @@ const TimelineEntry: React.FC<TimelineEntryProps> = ({
   isComparing,
 }) => {
   const navigate = useNavigate();
+  const { i18n } = useTranslation();
   const [errorExpanded, setErrorExpanded] = useState(false);
   const [showActions, setShowActions] = useState(false);
 
@@ -164,8 +167,8 @@ const TimelineEntry: React.FC<TimelineEntryProps> = ({
   const failedNodes = task.dag?.filter((n) => n.status === 'failed') ?? [];
 
   const date = new Date(task.createdAt);
-  const dateStr = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  const timeStr = date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const dateStr = formatDate(date, i18n.language, { month: 'short', day: 'numeric' });
+  const timeStr = formatTime(date, i18n.language, { hour: '2-digit', minute: '2-digit' });
 
   const handleSelect = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -345,7 +348,7 @@ const TimelineEntry: React.FC<TimelineEntryProps> = ({
             {cost > 0 && (
               <span className={styles.stat} title="Estimated cost">
                 <span aria-hidden="true">◎</span>
-                {cost.toFixed(2)} XLM
+                {formatDecimal(cost, i18n.language, 2)} XLM
               </span>
             )}
           </div>
@@ -403,7 +406,7 @@ const DateBucket: React.FC<DateBucketProps> = ({ label }) => (
 
 // ─── Group tasks by bucket ────────────────────────────────────────────────────
 
-function getBucketLabel(date: Date): string {
+function getBucketLabel(date: Date, locale: string): string {
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const taskDay = new Date(
@@ -416,9 +419,9 @@ function getBucketLabel(date: Date): string {
   if (diff === 0) return 'Today';
   if (diff === 86_400_000) return 'Yesterday';
   if (diff < 7 * 86_400_000) {
-    return date.toLocaleDateString(undefined, { weekday: 'long' });
+    return formatDate(date, locale, { weekday: 'long' });
   }
-  return date.toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
+  return formatDate(date, locale, { month: 'long', day: 'numeric', year: 'numeric' });
 }
 
 import { EmptyState as CommonEmptyState } from '../common/EmptyState';
@@ -483,6 +486,8 @@ export const TaskTimeline: React.FC<TaskTimelineProps> = ({
   isComparing,
   hasFilters,
 }) => {
+  const { i18n } = useTranslation();
+
   if (loading) {
     return (
       <div className={styles.timeline} aria-busy="true" aria-label="Loading task history">
@@ -502,7 +507,7 @@ export const TaskTimeline: React.FC<TaskTimelineProps> = ({
   let currentBucket: string | null = null;
 
   for (const task of tasks) {
-    const label = getBucketLabel(new Date(task.createdAt));
+    const label = getBucketLabel(new Date(task.createdAt), i18n.language);
     if (label !== currentBucket) {
       buckets.push({ label, items: [] });
       currentBucket = label;

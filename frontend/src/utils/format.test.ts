@@ -1,5 +1,17 @@
 import { describe, it, expect } from 'vitest'
-import { formatDate, formatDateTime, formatNumber, formatTime } from '@utils/format'
+import {
+  formatBytes,
+  formatCompact,
+  formatDate,
+  formatDateTime,
+  formatDecimal,
+  formatNumber,
+  formatPercent,
+  formatRelativeTime,
+  formatTime,
+  formatXlm,
+  roundTo,
+} from '@utils/format'
 
 // Midday UTC, so the calendar date is the same in nearly every timezone.
 const SAMPLE = '2026-08-22T12:00:00.000Z'
@@ -78,5 +90,116 @@ describe('invalid input', () => {
   it('does not try to format a non-finite number', () => {
     expect(formatNumber(Number.NaN, 'en')).toBe('NaN')
     expect(formatNumber(Number.POSITIVE_INFINITY, 'en')).toBe('Infinity')
+  })
+})
+
+describe('formatDecimal', () => {
+  it('keeps a fixed precision without grouping', () => {
+    expect(formatDecimal(1234.5, 'en', 2)).toBe('1234.50')
+    expect(formatDecimal(0, 'en', 2)).toBe('0.00')
+    expect(formatDecimal(-0.5, 'en', 1)).toBe('-0.5')
+  })
+
+  it('follows the locale decimal separator', () => {
+    expect(formatDecimal(1234.5, 'de', 2)).toBe('1234,50')
+  })
+
+  it('handles invalid numbers', () => {
+    expect(formatDecimal(Number.NaN, 'en', 2)).toBe('NaN')
+    expect(formatDecimal(Number.NEGATIVE_INFINITY, 'en', 2)).toBe('-Infinity')
+  })
+})
+
+describe('formatXlm', () => {
+  it('always renders seven decimals by default', () => {
+    expect(formatXlm(0, 'en')).toBe('0.0000000')
+    expect(formatXlm(6, 'en')).toBe('6.0000000')
+    expect(formatXlm(0.00001, 'en')).toBe('0.0000100')
+  })
+
+  it('handles negatives, huge values and grouping', () => {
+    expect(formatXlm(-1.5, 'en')).toBe('-1.5000000')
+    expect(formatXlm(12_345_678.1234567, 'en')).toBe('12,345,678.1234567')
+  })
+
+  it('can use a custom precision', () => {
+    expect(formatXlm(1.2345, 'en', { fractionDigits: 2 })).toBe('1.23')
+  })
+
+  it('handles invalid values', () => {
+    expect(formatXlm(Number.NaN, 'en')).toBe('NaN')
+  })
+})
+
+describe('formatPercent', () => {
+  it('formats an already-percentage value with fixed precision', () => {
+    expect(formatPercent(99.95, 'en', 2)).toBe('99.95%')
+    expect(formatPercent(99.98, 'en', 1)).toBe('100.0%')
+    expect(formatPercent(0, 'en', 0)).toBe('0%')
+  })
+
+  it('handles negatives, huge values and invalid input', () => {
+    expect(formatPercent(-12.5, 'en', 1)).toBe('-12.5%')
+    expect(formatPercent(1e9, 'en', 0)).toBe('1,000,000,000%')
+    expect(formatPercent(Number.NaN, 'en', 1)).toBe('NaN')
+  })
+})
+
+describe('formatCompact', () => {
+  it('shortens large numbers', () => {
+    expect(formatCompact(1200, 'en')).toBe('1.2K')
+    expect(formatCompact(1_500_000, 'en')).toBe('1.5M')
+  })
+
+  it('handles zero, negatives and invalid values', () => {
+    expect(formatCompact(0, 'en')).toBe('0')
+    expect(formatCompact(-2500, 'en')).toBe('-2.5K')
+    expect(formatCompact(Number.POSITIVE_INFINITY, 'en')).toBe('Infinity')
+  })
+})
+
+describe('formatBytes', () => {
+  it('scales using binary units', () => {
+    expect(formatBytes(0, 'en')).toBe('0 B')
+    expect(formatBytes(512, 'en')).toBe('512 B')
+    expect(formatBytes(1024, 'en')).toBe('1.0 KB')
+    expect(formatBytes(1536, 'en')).toBe('1.5 KB')
+    expect(formatBytes(1024 ** 3, 'en')).toBe('1.0 GB')
+  })
+
+  it('handles negatives, huge values and invalid input', () => {
+    expect(formatBytes(-1536, 'en')).toBe('-1.5 KB')
+    expect(formatBytes(1024 ** 6, 'en')).toBe('1.0 EB')
+    expect(formatBytes(Number.NaN, 'en')).toBe('NaN')
+  })
+})
+
+describe('formatRelativeTime', () => {
+  const NOW = new Date('2026-08-22T12:00:00.000Z')
+
+  it('formats past and future times', () => {
+    expect(formatRelativeTime(new Date('2026-08-20T12:00:00.000Z'), 'en', NOW)).toBe('2 days ago')
+    expect(formatRelativeTime(new Date('2026-08-22T12:05:00.000Z'), 'en', NOW)).toBe('in 5 minutes')
+    expect(formatRelativeTime(new Date('2026-08-22T11:59:30.000Z'), 'en', NOW)).toBe('30 seconds ago')
+  })
+
+  it('handles zero, negative and invalid input', () => {
+    expect(formatRelativeTime(NOW, 'en', NOW)).toBe('now')
+    expect(formatRelativeTime(new Date('2025-08-22T12:00:00.000Z'), 'en', NOW)).toBe('last year')
+    expect(formatRelativeTime('not-a-date', 'en', NOW)).toBe('not-a-date')
+  })
+
+  it('follows the locale', () => {
+    const formatted = formatRelativeTime(new Date('2026-08-20T12:00:00.000Z'), 'de', NOW)
+    expect(formatted).not.toBe('2 days ago')
+  })
+})
+
+describe('roundTo', () => {
+  it('rounds to the requested precision', () => {
+    expect(roundTo(1.23456, 2)).toBe(1.23)
+    expect(roundTo(1.235, 2)).toBe(1.24)
+    expect(roundTo(0, 2)).toBe(0)
+    expect(roundTo(-1.005, 2)).toBe(-1)
   })
 })

@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { formatDate, formatDateTime, formatDecimal } from '../../utils/format';
 import {
   X,
   Clock,
@@ -111,6 +113,7 @@ interface ComparisonColumnProps {
   label: 'A' | 'B';
   otherTask: TaskResponse;
   showDiff: boolean;
+  locale: string;
 }
 
 const ComparisonColumn: React.FC<ComparisonColumnProps> = ({
@@ -118,6 +121,7 @@ const ComparisonColumn: React.FC<ComparisonColumnProps> = ({
   label,
   otherTask,
   showDiff,
+  locale,
 }) => {
   const taskId = task.taskId || task.id || '';
   const duration = getTaskDuration(task);
@@ -139,7 +143,7 @@ const ComparisonColumn: React.FC<ComparisonColumnProps> = ({
             <span className={styles.colStatusText}>{task.status}</span>
           </span>
           <span className={styles.colDate}>
-            {new Date(task.createdAt).toLocaleDateString(undefined, {
+            {formatDate(task.createdAt, locale, {
               month: 'short',
               day: 'numeric',
               year: 'numeric',
@@ -181,7 +185,7 @@ const ComparisonColumn: React.FC<ComparisonColumnProps> = ({
           </div>
           <div className={styles.statCell}>
             <span className={styles.statLabel}>Est. Cost</span>
-            <span className={styles.statValue}>{cost > 0 ? `${cost.toFixed(2)} XLM` : '—'}</span>
+            <span className={styles.statValue}>{cost > 0 ? `${formatDecimal(cost, locale, 2)} XLM` : '—'}</span>
           </div>
           <div className={styles.statCell}>
             <span className={styles.statLabel}>Nodes</span>
@@ -270,7 +274,7 @@ const ComparisonColumn: React.FC<ComparisonColumnProps> = ({
 
 // ─── Markdown export ──────────────────────────────────────────────────────────
 
-function buildMarkdownReport(taskA: TaskResponse, taskB: TaskResponse): string {
+function buildMarkdownReport(taskA: TaskResponse, taskB: TaskResponse, locale: string): string {
   const idA = taskA.taskId || taskA.id || 'A';
   const idB = taskB.taskId || taskB.id || 'B';
   const durationA = getTaskDuration(taskA);
@@ -291,9 +295,9 @@ function buildMarkdownReport(taskA: TaskResponse, taskB: TaskResponse): string {
     `|---|---|---|`,
     `| **ID** | \`${idA}\` | \`${idB}\` |`,
     `| **Status** | ${taskA.status} | ${taskB.status} |`,
-    `| **Created** | ${new Date(taskA.createdAt).toLocaleString()} | ${new Date(taskB.createdAt).toLocaleString()} |`,
+    `| **Created** | ${formatDateTime(taskA.createdAt, locale)} | ${formatDateTime(taskB.createdAt, locale)} |`,
     `| **Duration** | ${durationA !== undefined ? formatDuration(durationA) : '—'} | ${durationB !== undefined ? formatDuration(durationB) : '—'} |`,
-    `| **Est. Cost** | ${costA > 0 ? `${costA.toFixed(2)} XLM` : '—'} | ${costB > 0 ? `${costB.toFixed(2)} XLM` : '—'} |`,
+    `| **Est. Cost** | ${costA > 0 ? `${formatDecimal(costA, locale, 2)} XLM` : '—'} | ${costB > 0 ? `${formatDecimal(costB, locale, 2)} XLM` : '—'} |`,
     `| **Nodes** | ${taskA.dag?.length ?? 0} | ${taskB.dag?.length ?? 0} |`,
     '',
     '---',
@@ -368,13 +372,14 @@ export const TaskComparison: React.FC<TaskComparisonProps> = ({
   taskB,
   onClose,
 }) => {
+  const { i18n } = useTranslation();
   const [showDiff, setShowDiff] = useState(false);
 
   const idA = taskA.taskId || taskA.id || 'A';
   const idB = taskB.taskId || taskB.id || 'B';
 
   const handleExport = () => {
-    const md = buildMarkdownReport(taskA, taskB);
+    const md = buildMarkdownReport(taskA, taskB, i18n.language);
     downloadMarkdown(md, `task-comparison-${idA.slice(-6)}-vs-${idB.slice(-6)}.md`);
   };
 
@@ -436,6 +441,7 @@ export const TaskComparison: React.FC<TaskComparisonProps> = ({
             label="A"
             otherTask={taskB}
             showDiff={showDiff}
+            locale={i18n.language}
           />
 
           {/* Divider */}
@@ -446,6 +452,7 @@ export const TaskComparison: React.FC<TaskComparisonProps> = ({
             label="B"
             otherTask={taskA}
             showDiff={showDiff}
+            locale={i18n.language}
           />
         </div>
       </div>

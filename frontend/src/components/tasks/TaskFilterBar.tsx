@@ -147,7 +147,7 @@ export const TaskFilterBar: React.FC<TaskFilterBarProps> = ({
       {/* Date range */}
       <div className={styles.group}>
         <span className={styles.groupLabel}>
-          <Calendar size={11} aria-hidden="true" style={{ display: 'inline', marginRight: 4 }} />
+          <Calendar size={11} aria-hidden="true" style={{ display: 'inline', marginInlineEnd: 4 }} />
           Date Range
         </span>
         <div className={styles.dateRange}>

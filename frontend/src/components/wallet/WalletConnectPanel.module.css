@@ -15,7 +15,7 @@
 .badge {
   position: absolute;
   top: -0.625rem;
-  right: 1rem;
+  inset-inline-end: 1rem;
   padding: 2px 8px;
   font-size: 0.6875rem;
   font-weight: 700;

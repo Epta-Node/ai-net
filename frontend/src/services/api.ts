@@ -66,6 +66,18 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
         window.dispatchEvent(new CustomEvent('wallet_disconnected'));
       }
 
+      // Auth failures are mapped to dedicated route states by
+      // `AuthStatusListener` (inside the router). The event is dispatched for
+      // both statuses before the error is thrown so a caught `ApiError` still
+      // leaves the user on the right page.
+      if (response.status === 401 || response.status === 403) {
+        window.dispatchEvent(
+          new CustomEvent('app-auth-status', {
+            detail: { status: response.status, path },
+          }),
+        );
+      }
+
       if (!response.ok) {
         let message = `HTTP error! status: ${response.status}`;
         try {

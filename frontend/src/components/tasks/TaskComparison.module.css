@@ -196,7 +196,7 @@
 }
 
 .columnA {
-  border-right: none; /* divider handles it */
+  border-inline-end: none; /* divider handles it */
 }
 
 /* ─── Column header ──────────────────────────────────────────────── */
