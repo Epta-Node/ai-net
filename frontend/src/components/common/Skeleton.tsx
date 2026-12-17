@@ -180,15 +180,38 @@ export const SkeletonTable: React.FC<SkeletonTableProps> = ({
   );
 };
 
+export const SkeletonKpiCard: React.FC<{ className?: string }> = ({ className }) => (
+  <SkeletonCard className={className}>
+    <Skeleton width="55%" height="0.75rem" />
+    <Skeleton width="42%" height="1.75rem" />
+    <Skeleton variant="rect" width="100%" height="2.5rem" />
+  </SkeletonCard>
+);
+
+export const SkeletonRow: React.FC<{ columns?: number; className?: string }> = ({ columns = 4, className }) => (
+  <div className={`${styles.tableRow} ${className || ''}`} style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }}>
+    {Array.from({ length: columns }, (_, c) => (
+      <Skeleton key={c} width="100%" height="1rem" />
+    ))}
+  </div>
+);
+
+export const SkeletonChart: React.FC<{ className?: string }> = ({ className }) => (
+  <SkeletonCard className={`${styles.dagSkeleton} ${className || ''}`}>
+    <Skeleton width="12rem" height="1rem" />
+    <div className={styles.dagNodes}>
+      {Array.from({ length: 3 }, (_, index) => (
+        <Skeleton key={index} variant="rect" width="9rem" height="5.75rem" />
+      ))}
+    </div>
+  </SkeletonCard>
+);
+
 export const SkeletonDashboard: React.FC = () => (
   <LoadingStatus className={styles.dashboard} data-testid="skeleton-dashboard">
     <div className={styles.dashboardKpis}>
       {Array.from({ length: 4 }, (_, index) => (
-        <SkeletonCard key={index}>
-          <Skeleton width="55%" height="0.75rem" />
-          <Skeleton width="42%" height="1.75rem" />
-          <Skeleton variant="rect" width="100%" height="2.5rem" />
-        </SkeletonCard>
+        <SkeletonKpiCard key={index} />
       ))}
     </div>
     <SkeletonTable rows={5} columns={4} />
@@ -202,12 +225,7 @@ export const SkeletonTaskDetail: React.FC = () => (
       <Skeleton width="16rem" height="0.75rem" />
       <Skeleton width="80%" height="1rem" />
     </SkeletonCard>
-    <SkeletonCard className={styles.dagSkeleton}>
-      <Skeleton width="12rem" height="1rem" />
-      <div className={styles.dagNodes}>
-        {Array.from({ length: 3 }, (_, index) => <Skeleton key={index} variant="rect" width="9rem" height="5.75rem" />)}
-      </div>
-    </SkeletonCard>
+    <SkeletonChart />
     <div className={styles.taskPanels}>
       <SkeletonCard><SkeletonText lines={6} /></SkeletonCard>
       <SkeletonCard><SkeletonText lines={4} /></SkeletonCard>

@@ -10,6 +10,7 @@ import './TopNav.css'
 import useTheme from '../../hooks/useTheme'
 import { useWalletBalance } from '../../hooks/useWalletBalance'
 import { useAnimatedCounter } from '../../hooks/useAnimatedCounter'
+import { formatDecimal } from '../../utils/format'
 import { Sun, Moon, Monitor } from 'lucide-react'
 import { ConnectWalletModal } from '../wallet/ConnectWalletModal'
 
@@ -87,11 +88,10 @@ const TopNav: React.FC<TopNavProps> = ({
     return t('nav.dashboard')
   }
 
-  // `GABC…XYZ` — four leading and three trailing characters. Anything shorter
-  // is shown in full rather than truncated into something unreadable.
   const truncateKey = (key: string) => {
+    if (!key) return key
     if (key.length <= 10) return key
-    return `${key.slice(0, 4)}...${key.slice(-3)}`
+    return `${key.slice(0, 4)}…${key.slice(-3)}`
   }
 
   const networkLabel = network ? (NETWORK_LABELS[network] ?? network) : null
@@ -194,7 +194,7 @@ const TopNav: React.FC<TopNavProps> = ({
                 title={balanceXLM ? `${balanceXLM} XLM` : 'Loading balance...'}
                 style={{ fontSize: '11px', fontWeight: 600 }}
               >
-                {balanceLoading && !balanceXLM ? '...' : `${animatedBalance.toFixed(2)} XLM`}
+                {balanceLoading && !balanceXLM ? '...' : `${formatDecimal(animatedBalance, i18n.language, 2)} XLM`}
               </span>
               {networkLabel && (
                 <span

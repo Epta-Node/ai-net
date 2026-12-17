@@ -1,13 +1,16 @@
 import { useTranslation } from 'react-i18next'
+import { truncateAddress } from '../common/TruncatedAddress';
 import React from 'react';
 import type { AgentRecord } from '../../types/api';
 import type { SortDir, SortKey } from '../../utils/agentRegistry';
 import { ReputationStars } from './ReputationStars';
 import { DataTable, type DataTableColumn, type SortDirection } from '../common/DataTable';
+import { StatusChip } from '../common/StatusChip';
 import { EmptyState } from '../common/EmptyState';
 import { Users, Plus } from 'lucide-react';
 import styles from './AgentTable.module.css';
 import { SkeletonTable } from '../common/Skeleton';
+import { formatDecimal } from '../../utils/format';
 
 interface AgentTableProps {
   agents: AgentRecord[];
@@ -25,8 +28,7 @@ const SKELETON_ROWS = 5;
 const PAGE_SIZES = [10, 25, 50];
 
 function truncateId(id: string): string {
-  if (id.length <= 14) return id;
-  return `${id.slice(0, 6)}…${id.slice(-4)}`;
+  return truncateAddress(id, 6, 4);
 }
 
 export function AgentTable({
@@ -38,7 +40,7 @@ export function AgentTable({
   onRowClick,
   pageSize = 25,
 }: AgentTableProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   // #877: pagination state
   const [page, setPage] = React.useState(0);
   const [size, setSize] = React.useState(pageSize);
@@ -83,7 +85,7 @@ export function AgentTable({
       key: 'price',
       header: t('agent.table.price'),
       sortable: true,
-      render: (agent) => <span className={styles.price}>{agent.price.toFixed(2)}</span>,
+      render: (agent) => <span className={styles.price}>{formatDecimal(agent.price, i18n.language, 2)}</span>,
     },
     {
       key: 'reputation',
@@ -94,13 +96,7 @@ export function AgentTable({
     {
       key: 'status',
       header: t('common.status'),
-      render: (agent) => (
-        <span
-          className={`${styles.status} ${agent.status === 'active' ? styles.statusActive : styles.statusInactive}`}
-        >
-          {t(`agent.status.${agent.status}`, { defaultValue: agent.status })}
-        </span>
-      ),
+      render: (agent) => <StatusChip status={agent.status} />,
     },
     {
       key: 'actions',

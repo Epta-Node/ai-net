@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react'
 import { Download, ChevronDown, AlertTriangle, Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { formatNumber } from '../../utils/format'
 import { downloadTextFile } from '../../utils/download'
 import { buildCsvInChunks, transactionsToCSV, type Transaction } from '../../utils/transactionCsv'
 import type { TransactionEvent } from '../../hooks/useTransactionHistory'
@@ -17,7 +18,7 @@ export const ExportButton: React.FC<ExportButtonProps> = ({
   transactions,
   className = '',
 }) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [isOpen, setIsOpen] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
   const [progress, setProgress] = useState(0)
@@ -43,7 +44,6 @@ export const ExportButton: React.FC<ExportButtonProps> = ({
   const filterByPreset = (preset: ExportPreset, fromDate?: Date, toDate?: Date) => {
     const now = new Date()
     let from: Date | undefined
-    const to: Date = toDate ?? now
 
     if (preset === '7d') {
       from = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
@@ -273,7 +273,7 @@ export const ExportButton: React.FC<ExportButtonProps> = ({
               </h3>
             </div>
             <p className="mt-3 text-sm text-gray-300">
-              {t('wallet.export.largeExportBody', { count: pendingExportTxs.length.toLocaleString() })}
+              {t('wallet.export.largeExportBody', { count: formatNumber(pendingExportTxs.length, i18n.language) })}
             </p>
             <div className="mt-6 flex justify-end gap-3">
               <button

@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { agentFilterSchema, type AgentFilterValues } from "../../schemas/agent";
 import type { AgentFilters, StatusFilter } from "../../utils/agentRegistry";
 import styles from "./AgentFilterBar.module.css";
+import { formatDecimal } from "../../utils/format";
 
 interface AgentFilterBarProps {
   filters: AgentFilters;
@@ -26,7 +27,7 @@ export function AgentFilterBar({
   onReset,
   onRefresh,
 }: AgentFilterBarProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const {
     watch,
     setValue,
@@ -120,7 +121,7 @@ export function AgentFilterBar({
         <span className={styles.groupLabel}>
           <Trans
             i18nKey="agent.filters.maxPrice"
-            values={{ price: effectiveMax.toFixed(2) }}
+            values={{ price: formatDecimal(effectiveMax, i18n.language, 2) }}
             components={[<strong key="price" />]}
           />
         </span>

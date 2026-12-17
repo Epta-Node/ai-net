@@ -124,11 +124,11 @@
 }
 
 .alertRow[data-severity='critical'] {
-  border-left: 2px solid var(--status-danger, #ef4444);
+  border-inline-start: 2px solid var(--status-danger, #ef4444);
 }
 
 .alertRow[data-severity='warning'] {
-  border-left: 2px solid var(--color-warning, #f59e0b);
+  border-inline-start: 2px solid var(--color-warning, #f59e0b);
 }
 
 .alertBody {

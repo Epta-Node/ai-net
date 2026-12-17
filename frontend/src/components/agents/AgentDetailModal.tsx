@@ -1,9 +1,12 @@
 import { useTranslation } from 'react-i18next'
-import { ExternalLink } from 'lucide-react'
+import { BarChart3, ExternalLink } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import type { AgentRecord } from '../../types/api'
 import { ReputationStars } from './ReputationStars'
 import { AgentReputationTrend } from './AgentReputationTrend'
+import { StatusChip } from '../common/StatusChip'
 import { useAgentReputation } from '../../hooks/useAgentReputation'
+import { formatDecimal } from '../../utils/format'
 import styles from './AgentDetailModal.module.css'
 import { Modal } from './Modal'
 
@@ -15,7 +18,7 @@ interface AgentDetailModalProps {
 }
 
 export function AgentDetailModal({ agent, onClose }: AgentDetailModalProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   // Fetch reputation history for this agent (Issue #629)
   const { data: reputation } = useAgentReputation(agent?.id ?? '')
 
@@ -43,19 +46,13 @@ export function AgentDetailModal({ agent, onClose }: AgentDetailModalProps) {
           <div className={styles.field}>
             <dt>{t('common.status')}</dt>
             <dd>
-              <span
-                className={`${styles.status} ${
-                  agent.status === 'active' ? styles.statusActive : styles.statusInactive
-                }`}
-              >
-                {t(`agent.status.${agent.status}`, { defaultValue: agent.status })}
-              </span>
+              <StatusChip status={agent.status} />
             </dd>
           </div>
 
           <div className={styles.field}>
             <dt>{t('common.price')}</dt>
-            <dd className={styles.value}>{agent.price.toFixed(2)} XLM</dd>
+            <dd className={styles.value}>{formatDecimal(agent.price, i18n.language, 2)} XLM</dd>
           </div>
 
           <div className={styles.field}>
@@ -108,6 +105,15 @@ export function AgentDetailModal({ agent, onClose }: AgentDetailModalProps) {
           </div>
 
           </dl>
+
+          <Link
+            className={styles.txLink}
+            to={`/agents/${encodeURIComponent(agent.id)}/analytics`}
+            data-testid="agent-analytics-link"
+          >
+            <BarChart3 size={14} aria-hidden="true" />
+            {t('agent.modal.viewAnalytics')}
+          </Link>
 
           {reputation && reputation.history && reputation.history.length > 0 && (
             <section aria-label={t('agent.modal.reputationTrend', { defaultValue: 'Reputation trend' })}>

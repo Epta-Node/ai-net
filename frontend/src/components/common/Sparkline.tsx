@@ -1,4 +1,5 @@
 import React from 'react';
+import { roundTo } from '../../utils/format';
 
 /**
  * Maps a series onto an SVG polyline inside a `width` × `height` box. A flat
@@ -12,7 +13,7 @@ export function sparklinePoints(data: number[], width: number, height: number): 
   const step = data.length > 1 ? width / (data.length - 1) : 0;
   const points = data.map((v, i) => {
     const y = range === 0 ? height / 2 : height - ((v - min) / range) * height;
-    return `${+(i * step).toFixed(2)},${+y.toFixed(2)}`;
+    return `${roundTo(i * step, 2)},${roundTo(y, 2)}`;
   });
   return data.length === 1 ? `0,${height / 2} ${width},${height / 2}` : points.join(' ');
 }

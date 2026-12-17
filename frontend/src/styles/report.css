@@ -3,12 +3,12 @@
 .report-heading {
   scroll-margin-top: 80px;
   position: relative;
-  padding-right: 28px;
+  padding-inline-end: 28px;
 }
 
 .heading-anchor {
   position: absolute;
-  right: 0;
+  inset-inline-end: 0;
   opacity: 0;
   transition: opacity 200ms ease;
   text-decoration: none;
@@ -55,7 +55,7 @@
   }
 
   .report-heading {
-    padding-right: 0;
+    padding-inline-end: 0;
     break-after: avoid;
   }
 

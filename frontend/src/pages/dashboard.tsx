@@ -20,7 +20,7 @@ import {
 } from '../components/common/Skeleton';
 import styles from './dashboard.module.css';
 import type { TimePoint, NetworkStats } from '../types/api';
-import { LastUpdated } from '../components/offline/LastUpdated';
+import { formatDecimal, formatPercent } from '../utils/format';
 
 // Extract y-values from a TimePoint[] series.
 const toSeries = (points: TimePoint[] | undefined): number[] => {
@@ -31,10 +31,10 @@ const toSeries = (points: TimePoint[] | undefined): number[] => {
 };
 
 // Sub-cent totals need more precision than cents, or a real cost renders as $0.00.
-const formatCostUsd = (value: number): string => {
+const formatCostUsd = (value: number, locale: string): string => {
   if (!Number.isFinite(value) || value === 0) return '$0.00';
-  if (value < 0.01) return `$${value.toFixed(4)}`;
-  return `$${value.toFixed(2)}`;
+  if (value < 0.01) return `$${formatDecimal(value, locale, 4)}`;
+  return `$${formatDecimal(value, locale, 2)}`;
 };
 
 /**
@@ -139,14 +139,14 @@ export const DashboardPage: React.FC = () => {
           />
           <KpiCard
             title={t('page.dashboard.uptime')}
-            value={`${kpiData.uptimePercent.toFixed(2)}%`}
+            value={formatPercent(kpiData.uptimePercent, i18n.language, 2)}
             loading={loading}
           />
           {/* Platform LLM spend (Issue #390). Renders as a string, so KpiCard shows
             it verbatim rather than count-animating a dollar figure. */}
           <KpiCard
             title={t('page.dashboard.totalCost', { defaultValue: 'LLM spend' })}
-            value={formatCostUsd(kpiData.cost?.costUsd ?? 0)}
+            value={formatCostUsd(kpiData.cost?.costUsd ?? 0, i18n.language)}
             sparklineData={costSeries}
             loading={loading}
           />

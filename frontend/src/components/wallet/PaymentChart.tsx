@@ -6,7 +6,7 @@ import {
 } from 'recharts'
 import type { TransactionEvent } from '../../hooks/useTransactionHistory'
 import { aggregateDailySpend, aggregateByCounterparty } from '../../hooks/useTransactionHistory'
-import { formatDate } from '../../utils/format'
+import { formatDate, formatPercent, formatXlm as formatXlmIntl } from '../../utils/format'
 import { useTheme } from '../../hooks/useTheme'
 import styles from './PaymentChart.module.css'
 
@@ -34,8 +34,8 @@ interface AgentSpendSlicePayload {
   counterparty: string
 }
 
-function formatXlm(value: number): string {
-  return `${value.toFixed(7)} XLM`
+function formatXlm(value: number, locale: string): string {
+  return `${formatXlmIntl(value, locale)} XLM`
 }
 
 export function PaymentChart({ transactions }: PaymentChartProps) {
@@ -61,24 +61,26 @@ export function PaymentChart({ transactions }: PaymentChartProps) {
     const activeDays = dailySpend.filter((point) => point.total > 0)
     const total = activeDays.reduce((sum, point) => sum + point.total, 0)
     const points = activeDays
-      .map((point) => `${formatDate(point.date, i18n.language)}: ${formatXlm(point.total)}`)
+      .map((point) => `${formatDate(point.date, i18n.language)}: ${formatXlm(point.total, i18n.language)}`)
       .join('. ')
-    return `${dailyHeading}. Total ${formatXlm(total)}. ${points}`
+    return `${dailyHeading}. Total ${formatXlm(total, i18n.language)}. ${points}`
   }, [dailySpend, dailyHeading, i18n.language])
 
   const agentSummary = useMemo(() => {
     const total = byAgent.reduce((sum, point) => sum + point.total, 0)
     const points = byAgent
-      .map((point) => `${truncateAddress(point.counterparty)}: ${formatXlm(point.total)}`)
+      .map((point) => `${truncateAddress(point.counterparty)}: ${formatXlm(point.total, i18n.language)}`)
       .join('. ')
-    return `${agentHeading}. Total ${formatXlm(total)}. ${points}`
+    return `${agentHeading}. Total ${formatXlm(total, i18n.language)}. ${points}`
   }, [byAgent, agentHeading])
 
   const dailyAriaLabel = `${dailyHeading}. ${t('wallet.chart.spent')}: ${formatXlm(
     dailySpend.reduce((sum, point) => sum + point.total, 0),
+    i18n.language,
   )}`
   const agentAriaLabel = `${agentHeading}. ${t('wallet.chart.spent')}: ${formatXlm(
     byAgent.reduce((sum, point) => sum + point.total, 0),
+    i18n.language,
   )}`
 
   return (
@@ -106,7 +108,7 @@ export function PaymentChart({ transactions }: PaymentChartProps) {
                 />
                 <YAxis tick={{ fontSize: 11, fill: textColor }} width={40} />
                 <Tooltip
-                  formatter={(value: number) => [`${value.toFixed(7)} XLM`, t('wallet.chart.spent')]}
+                  formatter={(value: number) => [formatXlm(value, i18n.language), t('wallet.chart.spent')]}
                   labelFormatter={(value: string) => formatDate(value, i18n.language)}
                   contentStyle={{
                     backgroundColor: effectiveTheme === 'dark' ? '#1A1F2E' : '#F8FAFC',
@@ -161,7 +163,7 @@ export function PaymentChart({ transactions }: PaymentChartProps) {
                   cy="50%"
                   outerRadius={80}
                   label={(entry: { counterparty?: string; percent?: number }) =>
-                    `${truncateAddress(entry.counterparty ?? '')} (${((entry.percent ?? 0) * 100).toFixed(0)}%)`
+                    `${truncateAddress(entry.counterparty ?? '')} (${formatPercent((entry.percent ?? 0) * 100, i18n.language, 0)})`
                   }
                 >
                   {byAgent.map((entry, index) => (
@@ -170,7 +172,7 @@ export function PaymentChart({ transactions }: PaymentChartProps) {
                 </Pie>
                 <Tooltip
                   formatter={(value: number, _name: string, item: { payload?: AgentSpendSlicePayload }) => [
-                    `${value.toFixed(7)} XLM`,
+                    formatXlm(value, i18n.language),
                     truncateAddress(item?.payload?.counterparty ?? ''),
                   ]}
                 />

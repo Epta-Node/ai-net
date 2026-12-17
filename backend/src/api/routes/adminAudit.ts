@@ -1,14 +1,19 @@
 /**
  * GET /api/admin/audit — returns last 100 audit log entries.
- * Requires admin JWT (enforced by adminAuthMiddleware upstream).
+ * Operator-only: guarded by adminAuthMiddleware on the router itself (#559).
  *
  * Issue #1001
  */
 
 import { Router, Request, Response } from "express";
+import { adminAuthMiddleware } from "../middleware/auth";
 import { getAuthDb } from "./adminAuth";
 
 export const adminAuditRouter = Router();
+
+// Operator-only (#559): guard the router itself so mounting it can never
+// expose these routes without adminAuthMiddleware.
+adminAuditRouter.use(adminAuthMiddleware);
 
 /**
  * @openapi
@@ -17,7 +22,7 @@ export const adminAuditRouter = Router();
  *     summary: List last 100 admin audit log entries
  *     tags: [Admin]
  *     security:
- *       - AdminJWT: []
+ *       - adminApiKey: []
  *     responses:
  *       200:
  *         description: Audit log entries

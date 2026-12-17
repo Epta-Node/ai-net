@@ -118,7 +118,7 @@ table {
 
 th, td {
   padding: 14px 16px;
-  text-align: left;
+  text-align: start;
   border-bottom: 1px solid var(--panel-border);
 }
 
@@ -247,7 +247,7 @@ input:focus, textarea:focus {
 .skip-to-content {
   position: absolute;
   top: -100%;
-  left: 16px;
+  inset-inline-start: 16px;
   z-index: 10000;
   padding: 8px 16px;
   background: var(--primary-solid);

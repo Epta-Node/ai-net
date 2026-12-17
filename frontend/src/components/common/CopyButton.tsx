@@ -25,16 +25,21 @@ export const CopyButton: React.FC<CopyButtonProps> = ({
   onCopy,
 }) => {
   const [copied, setCopied] = useState<boolean>(false);
+  const [failed, setFailed] = useState<boolean>(false);
 
   const handleCopy = async (e: React.MouseEvent) => {
     e.stopPropagation();
     try {
+      if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable');
       await navigator.clipboard.writeText(text);
       setCopied(true);
+      setFailed(false);
       onCopy?.();
-      setTimeout(() => setCopied(false), 2000);
+      setTimeout(() => setCopied(false), 1500);
     } catch (err) {
       console.error('Failed to copy to clipboard', err);
+      setFailed(true);
+      setTimeout(() => setFailed(false), 2000);
     }
   };
 
@@ -56,6 +61,7 @@ export const CopyButton: React.FC<CopyButtonProps> = ({
     ...style,
   };
 
+  const visibleLabel = failed ? 'Copy failed' : copied ? copiedLabel : label;
   return (
     <button
       type="button"
@@ -63,13 +69,11 @@ export const CopyButton: React.FC<CopyButtonProps> = ({
       className={`copy-btn ${className}`}
       data-testid="copy-button"
       style={buttonStyle}
-      aria-label={ariaLabel}
-      title={ariaLabel ?? 'Copy to clipboard'}
+      aria-label={ariaLabel ?? (failed ? 'Copy failed' : copied ? 'Copied' : 'Copy to clipboard')}
+      title={ariaLabel ?? (failed ? 'Copy failed' : 'Copy to clipboard')}
     >
       {copied ? <Check size={iconSize} color="#ffffff" /> : <Copy size={iconSize} color="#e2e8f0" />}
-      {(copied ? copiedLabel : label) && (
-        <span>{copied ? copiedLabel : label}</span>
-      )}
+      {visibleLabel && <span aria-live="polite">{visibleLabel}</span>}
     </button>
   );
 };

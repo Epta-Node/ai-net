@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode, useRef } from 'react';
 import type { AppNotification, NewNotificationInput, NotificationContextValue } from '../types/notification';
+import { useLocalStorage } from '../hooks/useLocalStorage';
 
 export const NOTIFICATIONS_STORAGE_KEY = 'ai_net_notifications';
 export const MAX_NOTIFICATIONS = 100;
@@ -20,12 +21,16 @@ export function pruneNotifications(list: AppNotification[], now = Date.now()): A
 
 export const NotificationContext = createContext<NotificationContextValue | null>(null);
 
+function isNotificationList(value: unknown): value is AppNotification[] {
+  return Array.isArray(value);
+}
+
 function loadInitialNotifications(): AppNotification[] {
   try {
     const raw = localStorage.getItem(NOTIFICATIONS_STORAGE_KEY);
     if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) {
+    const parsed = JSON.parse(raw) as unknown;
+    if (isNotificationList(parsed)) {
       return pruneNotifications(
         parsed.map((item: any) => ({
           ...item,
@@ -34,8 +39,8 @@ function loadInitialNotifications(): AppNotification[] {
         }))
       );
     }
-  } catch (err) {
-    console.error('Failed to parse notifications from localStorage:', err);
+  } catch {
+    // Corrupt or unreadable history silently falls back to an empty list.
   }
   return [];
 }
@@ -52,20 +57,21 @@ export function triggerToastNotification(message: string, type: 'success' | 'err
 }
 
 export function NotificationProvider({ children }: { children: ReactNode }) {
-  const [notifications, setNotifications] = useState<AppNotification[]>(loadInitialNotifications);
+  const { value: notifications, setValue: setNotifications } = useLocalStorage<AppNotification[]>(
+    NOTIFICATIONS_STORAGE_KEY,
+    [],
+    isNotificationList
+  );
+
+  useEffect(() => {
+    const migrated = loadInitialNotifications();
+    if (migrated.length > 0) setNotifications(migrated);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [isConnected, setIsConnected] = useState<boolean>(false);
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reconnectAttemptsRef = useRef<number>(0);
-
-  // Sync to localStorage
-  useEffect(() => {
-    try {
-      localStorage.setItem(NOTIFICATIONS_STORAGE_KEY, JSON.stringify(notifications));
-    } catch (err) {
-      console.error('Failed to persist notifications to localStorage:', err);
-    }
-  }, [notifications]);
 
   const unreadCount = notifications.filter(n => !n.read).length;
 

@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom'
 import { Search } from 'lucide-react'
 import { useAgentRegistry, isAgentsKey } from '../hooks/useAgentRegistry'
 import { AgentTable } from '../components/agents/AgentTable'
+import SectionErrorBoundary from '../components/common/SectionErrorBoundary'
 import { AgentFilterBar } from '../components/agents/AgentFilterBar'
 import { AgentFilters } from '../components/agents/AgentFilters'
 import { AgentCard } from '../components/agents/AgentCard'
@@ -149,14 +150,16 @@ function AgentsPage() {
                 ))}
               </div>
 
-              <AgentTable
-                agents={visibleAgents}
-                loading={loading}
-                sortKey={filters.sortKey}
-                sortDir={filters.sortDir}
-                onSort={handleSort}
-                onRowClick={setSelected}
-              />
+              <SectionErrorBoundary title="Agent table">
+                <AgentTable
+                  agents={visibleAgents}
+                  loading={loading}
+                  sortKey={filters.sortKey}
+                  sortDir={filters.sortDir}
+                  onSort={handleSort}
+                  onRowClick={setSelected}
+                />
+              </SectionErrorBoundary>
             </>
           )}
         </div>

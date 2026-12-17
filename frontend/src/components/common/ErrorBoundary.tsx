@@ -1,5 +1,6 @@
 import { Component, ErrorInfo, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { buildErrorReport, sendErrorReport } from '../../services/errorReporting';
 
 interface Props {
   children?: ReactNode;
@@ -88,6 +89,21 @@ export class ErrorBoundary extends Component<Props, State> {
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error('ErrorBoundary caught an error:', error, errorInfo);
+
+    // #731: report a sanitised payload (route + component stack + correlation
+    // id) when the feature flag is enabled. `sendErrorReport` enforces the
+    // dev / Do-Not-Track gate and never throws, so it cannot mask the original
+    // error or recurse into another boundary.
+    if (typeof window !== 'undefined') {
+      void sendErrorReport(
+        buildErrorReport({
+          name: error.name,
+          message: error.message,
+          route: window.location.pathname,
+          componentStack: errorInfo.componentStack ?? undefined,
+        }),
+      );
+    }
   }
 
   public render() {

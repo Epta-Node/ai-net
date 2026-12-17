@@ -67,6 +67,18 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
         window.dispatchEvent(new CustomEvent('wallet_disconnected'));
       }
 
+      // Auth failures are mapped to dedicated route states by
+      // `AuthStatusListener` (inside the router). The event is dispatched for
+      // both statuses before the error is thrown so a caught `ApiError` still
+      // leaves the user on the right page.
+      if (response.status === 401 || response.status === 403) {
+        window.dispatchEvent(
+          new CustomEvent('app-auth-status', {
+            detail: { status: response.status, path },
+          }),
+        );
+      }
+
       if (!response.ok) {
         let message = `HTTP error! status: ${response.status}`;
         try {
@@ -171,9 +183,9 @@ export const apiClient = {
     request<T>(path, { ...init, method: 'DELETE' }),
 };
 
-export const getStats = async (): Promise<NetworkStats> => {
+export const getStats = async (signal?: AbortSignal): Promise<NetworkStats> => {
   // The stats router is mounted at /api/stats and defines its own /stats route.
-  return apiClient.get<NetworkStats>('/api/stats/stats');
+  return apiClient.get<NetworkStats>('/api/stats/stats', { signal });
 };
 
 /**
@@ -229,6 +241,6 @@ export const getAgents = async (): Promise<AgentRecord[]> => {
  * reputation hook and the AgentReputationTrend chart can render without
  * importing a non-existent symbol.
  */
-export const getAgentReputation = async (agentId: string): Promise<import('../types/agent').AgentReputation> => {
-  return apiClient.get<import('../types/agent').AgentReputation>(`/api/agents/${agentId}/reputation`);
+export const getAgentReputation = async (agentId: string, signal?: AbortSignal): Promise<import('../types/agent').AgentReputation> => {
+  return apiClient.get<import('../types/agent').AgentReputation>(`/api/agents/${agentId}/reputation`, { signal });
 };

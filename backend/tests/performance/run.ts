@@ -124,6 +124,50 @@ async function benchmarkEndpoint(
   };
 }
 
+async function benchmarkSequentialSubmissions(
+  port: number,
+  wallet: string,
+  submissionCount: number = 100
+): Promise<{ p50LatencyMs: number; p95LatencyMs: number }> {
+  const latencies: number[] = [];
+
+  for (let i = 0; i < submissionCount; i++) {
+    const startedAt = performance.now();
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/api/tasks`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          walletpublickey: wallet,
+        },
+        body: JSON.stringify({
+          prompt: `Sequential submission test ${i}`,
+          maxBudgetXLM: 100,
+          agentPreferences: ['coding'],
+        }),
+      });
+
+      const elapsed = performance.now() - startedAt;
+      latencies.push(elapsed);
+
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}: ${await response.text()}`);
+      }
+    } catch (error) {
+      throw new Error(`Sequential submission ${i} failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  if (latencies.length === 0) {
+    throw new Error('No latency measurements collected');
+  }
+
+  return {
+    p50LatencyMs: percentile(latencies, 50),
+    p95LatencyMs: percentile(latencies, 95),
+  };
+}
+
 function threshold(budget: number, baseline: number, direction: MetricDirection): number {
   return direction === 'max'
     ? Math.min(budget, baseline) * (1 + TOLERANCE)
@@ -360,13 +404,14 @@ async function main(): Promise<void> {
     await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
     const port = (httpServer.address() as AddressInfo).port;
 
-    const [tasks, agents, taskById] = await Promise.all([
+    const [tasks, agents, taskById, sequentialSubmissions] = await Promise.all([
       benchmarkEndpoint(port, 'POST /api/tasks', '/api/tasks', 'POST', {
         prompt: 'Performance task',
         walletPublicKey: WALLET,
       }),
       benchmarkEndpoint(port, 'GET /api/agents', '/api/agents?limit=50', 'GET'),
       benchmarkEndpoint(port, 'GET /api/tasks/:id', `/api/tasks/${apiTaskId}`, 'GET'),
+      benchmarkSequentialSubmissions(port, WALLET, 100),
     ]);
 
     const store = jobStoreModule.createJobStore(jobStoreModule.getJobDb());
@@ -470,6 +515,19 @@ async function main(): Promise<void> {
       'max'
     );
     addCheck('database getTask(id) p99Ms', getTaskP99Ms, budgets.database.getTaskP99Ms, 'max');
+
+    addCheck(
+      'POST /api/tasks (sequential) p50LatencyMs',
+      sequentialSubmissions.p50LatencyMs,
+      budgets.api['POST /api/tasks (sequential)'].p50LatencyMs,
+      'max'
+    );
+    addCheck(
+      'POST /api/tasks (sequential) p95LatencyMs',
+      sequentialSubmissions.p95LatencyMs,
+      budgets.api['POST /api/tasks (sequential)'].p95LatencyMs,
+      'max'
+    );
 
     const passed = printReport(checks);
     if (UPDATE_BASELINE) {

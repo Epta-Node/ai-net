@@ -108,6 +108,8 @@ const resolveSchema = z.object({
  *       restarts and are pruned automatically once they stop reproducing.
  *     operationId: listReconciliationDrift
  *     tags: [Reconciliation]
+ *     security:
+ *       - adminApiKey: []
  *     parameters:
  *       - in: query
  *         name: includeAcknowledged
@@ -128,6 +130,8 @@ const resolveSchema = z.object({
  *     summary: Mark a pending drift as resolved and patch the payment record
  *     operationId: resolveReconciliationDrift
  *     tags: [Reconciliation]
+ *     security:
+ *       - adminApiKey: []
  *     parameters:
  *       - in: path
  *         name: id
@@ -171,6 +175,8 @@ const resolveSchema = z.object({
  *       signal: a growing gap means drift is being detected but not acted upon.
  *     operationId: getReconciliationMetrics
  *     tags: [Reconciliation]
+ *     security:
+ *       - adminApiKey: []
  *     responses:
  *       200:
  *         description: Reconciliation counters

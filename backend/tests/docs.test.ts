@@ -362,6 +362,37 @@ describe("API Documentation & Swagger UI", () => {
       expect(offenders).toEqual([]);
     });
 
+    it("marks every operator-only endpoint with the adminApiKey scheme (#559)", () => {
+      // Paths served behind adminAuthMiddleware. The Ed25519 login handshake
+      // under /api/admin/auth is how an operator obtains credentials, so it is
+      // the one admin-prefixed surface that is reachable without them.
+      const isAdminPath = (path: string): boolean =>
+        (/^\/api\/(admin|reconciliation|ratelimit)(\/|$)/.test(path) &&
+          !path.startsWith("/api/admin/auth/")) ||
+        /^\/(api\/)?metrics\/reset$/.test(path) ||
+        /^\/health\/(traces|dashboard)(\/|$)/.test(path);
+
+      const offenders: string[] = [];
+      let checked = 0;
+      for (const [path, item] of Object.entries(openapiSpec.paths ?? {})) {
+        if (!isAdminPath(path)) continue;
+        for (const [method, operation] of Object.entries(
+          item as Record<string, { security?: Array<Record<string, string[]>> }>,
+        )) {
+          if (!["get", "post", "put", "patch", "delete"].includes(method)) continue;
+          checked++;
+          const security = operation.security ?? openapiSpec.security ?? [];
+          const schemes = security.flatMap((requirement) => Object.keys(requirement));
+          if (!schemes.includes("adminApiKey")) {
+            offenders.push(`${method.toUpperCase()} ${path} -> [${schemes.join(", ")}]`);
+          }
+        }
+      }
+
+      expect(checked).toBeGreaterThan(20);
+      expect(offenders).toEqual([]);
+    });
+
     it("matches the enforced auth on the admin, session and public surfaces", () => {
       const securityOf = (method: string, path: string): string[] => {
         const operation = (openapiSpec.paths?.[path] as Record<string, any> | undefined)?.[

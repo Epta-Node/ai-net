@@ -1,11 +1,11 @@
 .sidebar {
   position: fixed;
   top: var(--topnav-height, 64px);
-  left: 0;
+  inset-inline-start: 0;
   width: var(--sidebar-width, 280px);
   height: calc(100vh - var(--topnav-height, 64px));
   background: var(--bg-primary, #ffffff);
-  border-right: 1px solid var(--border-color, #e2e8f0);
+  border-inline-end: 1px solid var(--border-color, #e2e8f0);
   transition: width 0.3s ease;
   overflow: hidden;
   z-index: 900;
@@ -75,7 +75,7 @@
   background: none;
   border: none;
   border-radius: var(--radius-lg);
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   transition: all 0.2s;
   color: var(--text-secondary);

@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next';
 import { Coins, Scissors, AlertTriangle } from 'lucide-react';
 import type { TaskCost, TaskNodeCost } from '../../types/api';
 import styles from './TaskCostPanel.module.css';
+import { formatDecimal } from '../../utils/format';
 
 interface TaskCostPanelProps {
   /** Null when the task has no cost recorded (older backend, wrong wallet). */
@@ -12,17 +13,17 @@ interface TaskCostPanelProps {
 }
 
 /** Sub-dollar amounts need more precision than cents; past a dollar, cents suffice. */
-function formatUsd(value: number): string {
+function formatUsd(value: number, locale: string): string {
   if (!Number.isFinite(value)) return '—';
   if (value === 0) return '$0.00';
-  if (value < 0.01) return `$${value.toFixed(4)}`;
-  return `$${value.toFixed(2)}`;
+  if (value < 0.01) return `$${formatDecimal(value, locale, 4)}`;
+  return `$${formatDecimal(value, locale, 2)}`;
 }
 
-function formatTokens(value: number): string {
+function formatTokens(value: number, locale: string): string {
   if (!Number.isFinite(value)) return '—';
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(2)}M`;
-  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}k`;
+  if (value >= 1_000_000) return `${formatDecimal(value / 1_000_000, locale, 2)}M`;
+  if (value >= 1_000) return `${formatDecimal(value / 1_000, locale, 1)}k`;
   return String(Math.round(value));
 }
 
@@ -53,7 +54,7 @@ function nodeLabel(node: TaskNodeCost, t: TFunction): string {
  *    less than expected" is almost always "we silently dropped part of a prompt".
  */
 export const TaskCostPanel: React.FC<TaskCostPanelProps> = ({ cost, loading = false }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   // Supplementary panel: render nothing rather than a misleading zero when the
   // backend has no cost record for this task.
@@ -80,12 +81,12 @@ export const TaskCostPanel: React.FC<TaskCostPanelProps> = ({ cost, loading = fa
         <div className={styles.stat}>
           <span className={styles.statLabel}>{t('task.cost.spent', { defaultValue: 'Spent' })}</span>
           <span className={styles.statValue} data-tone={cost.exceeded ? 'danger' : undefined}>
-            {formatUsd(cost.costUsd)}
+            {formatUsd(cost.costUsd, i18n.language)}
           </span>
         </div>
         <div className={styles.stat}>
           <span className={styles.statLabel}>{t('task.cost.tokens', { defaultValue: 'Tokens' })}</span>
-          <span className={styles.statValue}>{formatTokens(cost.usedTokens)}</span>
+          <span className={styles.statValue}>{formatTokens(cost.usedTokens, i18n.language)}</span>
         </div>
         <div className={styles.stat}>
           <span className={styles.statLabel}>{t('task.cost.calls', { defaultValue: 'Calls' })}</span>
@@ -94,7 +95,7 @@ export const TaskCostPanel: React.FC<TaskCostPanelProps> = ({ cost, loading = fa
         <div className={styles.stat}>
           <span className={styles.statLabel}>{t('task.cost.remaining', { defaultValue: 'Remaining' })}</span>
           <span className={styles.statValue} data-tone={barTone === 'ok' ? undefined : barTone}>
-            {formatTokens(cost.remainingTokens)}
+            {formatTokens(cost.remainingTokens, i18n.language)}
           </span>
         </div>
       </div>
@@ -117,7 +118,7 @@ export const TaskCostPanel: React.FC<TaskCostPanelProps> = ({ cost, loading = fa
           </div>
           <div className={styles.meterCaption}>
             <span>
-              {formatTokens(cost.usedTokens)} / {formatTokens(cost.budgetTokens)}
+              {formatTokens(cost.usedTokens, i18n.language)} / {formatTokens(cost.budgetTokens, i18n.language)}
             </span>
             {cost.exceeded && (
               <span data-tone="danger">
@@ -152,11 +153,11 @@ export const TaskCostPanel: React.FC<TaskCostPanelProps> = ({ cost, loading = fa
                 )}
               </span>
               <span className={styles.nodeMeta}>
-                {formatTokens(node.totalTokens)} · {node.calls} {node.calls === 1
+                {formatTokens(node.totalTokens, i18n.language)} · {node.calls} {node.calls === 1
                   ? t('task.cost.call', { defaultValue: 'call' })
                   : t('task.cost.calls', { defaultValue: 'calls' })}
               </span>
-              <span className={styles.cost}>{formatUsd(node.costUsd)}</span>
+              <span className={styles.cost}>{formatUsd(node.costUsd, i18n.language)}</span>
             </li>
           ))}
         </ul>

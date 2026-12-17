@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "dev:mock": "VITE_MSW_ENABLED=true vite",
+    "build": "tsc --noEmit && vite build && node scripts/check-no-msw.mjs",
+    "check:no-msw": "node scripts/check-no-msw.mjs",
     "size": "node scripts/size.mjs",
     "typecheck": "tsc --noEmit",
     "check:imports": "node scripts/check-imports.mjs",

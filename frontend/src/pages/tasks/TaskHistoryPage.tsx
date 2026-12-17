@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { History, ArrowLeftRight, X } from 'lucide-react';
 import {
   useTaskHistory,
@@ -109,8 +109,10 @@ const TaskHistoryPage: React.FC = () => {
     return <TaskHistoryPageSkeleton />;
   }
 
-  // #879: empty state when user has no task history
-  if (!loading && allTasks.length === 0) {
+  // #879: empty state when user has no task history. Keep errors visible:
+  // a failed first load has zero tasks too, and must show the retryable error
+  // state rather than pretending the history is empty.
+  if (!loading && allTasks.length === 0 && !error) {
     return (
       <div className={styles.page}>
         <div style={{ padding: '4rem 0', textAlign: 'center' }}>
@@ -138,6 +140,10 @@ const TaskHistoryPage: React.FC = () => {
           <History size={22} className={styles.headerIcon} aria-hidden="true" />
           <div>
             <h1 className={styles.title}>Task History</h1>
+            {/* #1017: filterable, bulk-actionable table of the same tasks. */}
+            <Link to="/tasks" className={styles.subtitle}>
+              Table view with bulk actions →
+            </Link>
             <p className={styles.subtitle}>
               {loading
                 ? 'Loading…'
