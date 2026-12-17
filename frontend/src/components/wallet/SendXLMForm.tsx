@@ -21,6 +21,7 @@ import {
   type WalletTransferValues,
 } from "../../schemas/wallet";
 import styles from "./SendXLMForm.module.css";
+import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { useOnlineStatus, OFFLINE_UNAVAILABLE_KEY } from "../../hooks/useOnlineStatus";
 
 const HORIZON_URL = "https://horizon-testnet.stellar.org";
@@ -42,6 +43,7 @@ export function SendXLMForm() {
   const [confirmation, setConfirmation] = useState<ConfirmationData | null>(
     null,
   );
+  const confirmRef = useFocusTrap<HTMLDivElement>(confirmation !== null);
   const [submitting, setSubmitting] = useState(false);
   const [successTx, setSuccessTx] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -348,6 +350,7 @@ export function SendXLMForm() {
       {confirmation && (
         <div className={styles.overlay} onClick={handleCancelConfirm}>
           <div
+            ref={confirmRef}
             className={styles.modal}
             onClick={(e) => e.stopPropagation()}
             role="dialog"

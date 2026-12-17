@@ -11,11 +11,11 @@ import { DataTable, type DataTableColumn } from '../common/DataTable'
 import { SkeletonTable } from '../common/Skeleton'
 import EmptyState from '../common/EmptyState'
 import { useSelectTypeahead } from '../../hooks/useSelectTypeahead'
+import { useToast } from '../../context/ToastContext'
 
 const STELLAR_EXPLORER = 'https://stellar.expert/explorer/testnet'
 const PAGE_SIZE_OPTIONS = [10, 25, 50, 100] as const
 
-const PAGE_SIZE_OPTIONS = [10, 25, 50, 100] as const
 
 interface TransactionTableProps {
   transactions: TransactionEvent[]
@@ -201,7 +201,7 @@ export function TransactionTable({ transactions, loading, publicKey }: Transacti
       key: 'txHash',
       header: t('wallet.tx.tx'),
       render: (tx) => (
-        <a href={`${STELLAR_EXPLORER}/tx/${tx.txHash}`} target="_blank" rel="noopener noreferrer" className={styles.txLink} title={t('a11y.viewOnStellarExplorer')}>
+        <a href={`${STELLAR_EXPLORER}/tx/${tx.txHash}`} target="_blank" rel="noopener noreferrer" className={styles.txLink} title={t('a11y.viewOnStellarExplorer')} aria-label={t('a11y.viewOnStellarExplorer')}>
           <ExternalLink size={14} />
         </a>
       ),

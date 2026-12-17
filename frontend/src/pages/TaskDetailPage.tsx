@@ -11,7 +11,7 @@ import { TaskCostPanel } from '../components/tasks/TaskCostPanel';
 import { ConnectionStatus } from '../components/tasks/ConnectionStatus';
 import { getTaskCost } from '../services/api';
 import type { TaskCost } from '../types/api';
-import { Skeleton, SkeletonText } from '../components/common/Skeleton';
+import { LoadingStatus, Skeleton, SkeletonText } from '../components/common/Skeleton';
 import { DAGPreview } from '../components/agents/DAGPreview';
 import { NodeDetailPanel, type NodeDetailData } from '../components/agents/NodeDetailPanel';
 import { AlertCircle, CheckCircle2, Play, RefreshCw } from 'lucide-react';
@@ -25,11 +25,10 @@ export const TaskDetailSkeleton: React.FC = () => {
   const { t } = useTranslation();
 
   return (
-    <div
+    <LoadingStatus
       className="space-y-6"
       data-testid="task-detail-skeleton"
-      aria-busy="true"
-      aria-label={t('a11y.loadingTaskDetails')}
+      label={t('a11y.loadingTaskDetails')}
     >
       {/* Details Header */}
       <div className="glass-panel flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
@@ -80,7 +79,7 @@ export const TaskDetailSkeleton: React.FC = () => {
           <SkeletonText lines={4} />
         </div>
       </div>
-    </div>
+    </LoadingStatus>
   );
 };
 
@@ -348,11 +347,12 @@ const TaskDetailPage: React.FC = () => {
             </div>
             <div
               className={`text-xs font-extrabold capitalize mt-0.5 ${
+                // *-text tokens: the fill colours fall below 4.5:1 as 12px text (#1024).
                 task?.status === 'completed'
-                  ? 'text-[var(--status-success)]'
+                  ? 'text-[var(--status-success-text-strong)]'
                   : task?.status === 'failed'
-                    ? 'text-[var(--status-danger)]'
-                    : 'text-[var(--accent-secondary)]'
+                    ? 'text-[var(--status-danger-text)]'
+                    : 'text-[var(--accent-text-soft)]'
               }`}
             >
               {task?.status || 'queued'}

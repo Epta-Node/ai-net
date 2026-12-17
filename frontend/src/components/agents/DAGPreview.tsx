@@ -192,7 +192,10 @@ function PreviewNode({ id, data, selected }: NodeProps<PreviewNodeData>) {
       onMouseLeave={() => setHovered(false)}
       onDragOver={handleDragOver}
       onDrop={handleDrop}
-      aria-selected={selected}
+      // aria-selected is not allowed on a generic element (#1024); a named
+      // group with aria-current conveys the same selection state validly.
+      role="group"
+      aria-current={selected ? 'true' : undefined}
       aria-label={`${data.label} node`}
       data-testid={`dag-node-${id}`}
       data-status={data.status ?? 'none'}
@@ -202,7 +205,9 @@ function PreviewNode({ id, data, selected }: NodeProps<PreviewNodeData>) {
         data-testid={`dag-drag-handle-${id}`}
         draggable
         onDragStart={handleDragStart}
-        aria-label={`Drag handle for ${data.label}`}
+        // Pointer-only affordance with no keyboard equivalent: hidden from
+        // assistive tech rather than announced as an unusable control (#1024).
+        aria-hidden="true"
         title="Drag to reposition node"
       >
         <GripVertical size={14} className={styles.dragIcon} />

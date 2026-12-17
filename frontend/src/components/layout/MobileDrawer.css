@@ -157,7 +157,7 @@
 
 .drawer-nav .nav-item.active {
   background: var(--accent-surface);
-  color: var(--primary);
+  color: var(--accent-text-strong);
 }
 
 .drawer-nav .nav-icon {

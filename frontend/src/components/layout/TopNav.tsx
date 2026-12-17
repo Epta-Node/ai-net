@@ -37,6 +37,20 @@ const LANGUAGE_OPTIONS: Record<
   es: { flag: '🇪🇸', nativeName: 'Español', shortLabel: 'ES' },
 }
 
+/**
+ * WCAG 2.5.3 (label in name): a speech-input user says what they see ("EN"),
+ * so the accessible name must contain the visible label (#1024).
+ */
+function languageButtonName(action: string, visibleLabel: string): string {
+  // Whole-word match for Latin labels ("en" inside "English" does not count);
+  // CJK has no word breaks, so a substring is the right test there.
+  const contains = /^[\x20-\x7e]+$/.test(visibleLabel)
+    ? new RegExp(`\\b${visibleLabel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(action)
+    : action.includes(visibleLabel)
+  // Leading with the visible label is what WCAG recommends and what Axe checks.
+  return contains ? action : `${visibleLabel}, ${action}`
+}
+
 const TopNav: React.FC<TopNavProps> = ({ 
   onMenuClick, 
   onToggleSidebar, 
@@ -150,9 +164,10 @@ const TopNav: React.FC<TopNavProps> = ({
               className={`language-option ${language === activeLanguage ? 'active' : ''}`}
               onClick={() => { void i18n.changeLanguage(language) }}
               aria-pressed={language === activeLanguage}
-              aria-label={t('a11y.switchToLanguage', {
-                language: LANGUAGE_OPTIONS[language].nativeName,
-              })}
+              aria-label={languageButtonName(
+                t('a11y.switchToLanguage', { language: LANGUAGE_OPTIONS[language].nativeName }),
+                LANGUAGE_OPTIONS[language].shortLabel,
+              )}
             >
               <span className="language-flag" aria-hidden="true">
                 {LANGUAGE_OPTIONS[language].flag}
@@ -215,7 +230,7 @@ const TopNav: React.FC<TopNavProps> = ({
             </>
           ) : (
             <>
-              <span className="wallet-chip connected" id="wallet-pubkey-display" style={{ opacity: 0.6 }}>
+              <span className="wallet-chip connected awaiting-key" id="wallet-pubkey-display">
                 {truncateKey(publicKey)}
               </span>
               <span className="wallet-chip" style={{ fontSize: '10px', padding: '2px 6px', background: 'var(--status-warning-surface-strong)', color: 'var(--status-warning-text)' }}>

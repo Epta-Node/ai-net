@@ -54,6 +54,16 @@ const renderInShell = (initialPath = '/') =>
 // ─── Layout structure ────────────────────────────────────────────────────────
 
 describe('AppShell Layout', () => {
+  test('"Skip to main content" is the first focusable element (#1024)', () => {
+    const { container } = renderInShell()
+    const focusable = container.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    )
+    expect(focusable[0]).toHaveClass('skip-to-content')
+    expect(focusable[0]).toHaveAttribute('href', '#main-content')
+    expect(container.querySelector('#main-content')).toBeInTheDocument()
+  })
+
   test('renders basic layout structure', () => {
     renderInShell()
     expect(screen.getByTestId('page-content')).toBeInTheDocument()
