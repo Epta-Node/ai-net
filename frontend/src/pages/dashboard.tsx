@@ -10,6 +10,7 @@ import { NetworkHealthBadge } from '../components/dashboard/NetworkHealthBadge';
 import { RecentTasksTable } from '../components/dashboard/RecentTasksTable';
 import { AgentWatchdogPanel } from '../components/dashboard/AgentWatchdogPanel';
 import { DashboardPanel } from '../components/dashboard/DashboardPanel';
+import { LastUpdated } from '../components/offline/LastUpdated';
 import { useToast } from '../hooks/useToast';
 import {
   Skeleton,
