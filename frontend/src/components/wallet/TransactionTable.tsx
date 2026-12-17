@@ -15,8 +15,6 @@ import { useSelectTypeahead } from '../../hooks/useSelectTypeahead'
 const STELLAR_EXPLORER = 'https://stellar.expert/explorer/testnet'
 const PAGE_SIZE_OPTIONS = [10, 25, 50, 100] as const
 
-const PAGE_SIZE_OPTIONS = [10, 25, 50, 100] as const
-
 interface TransactionTableProps {
   transactions: TransactionEvent[]
   loading: boolean
