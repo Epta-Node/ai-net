@@ -1,5 +1,7 @@
 import React, { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Wallet, Download, CheckCircle, ExternalLink } from 'lucide-react'
+import { formatNumber, formatXlm } from '../../utils/format'
 import { useWallet } from '../../context/WalletContext'
 import { useToast } from '../../context/ToastContext'
 import { useWalletBalance } from '../../hooks/useWalletBalance'
@@ -10,6 +12,7 @@ import CopyButton from '../common/CopyButton'
 import styles from './WalletWizard.module.css'
 
 export const WalletWizard: React.FC = () => {
+  const { i18n } = useTranslation()
   const { freighterAvailable, connectFreighter, connected, publicKey, completeWizard } = useWallet()
   const { balance, balances } = useWalletBalance(publicKey)
   const { currentStep, nextStep, prevStep } = useOnboarding(4)
@@ -159,14 +162,14 @@ export const WalletWizard: React.FC = () => {
           
           <div className={styles.illustration}>
             <div className={styles.walletInfo}>
-              <p>Current Balance: <strong>{balance ? parseFloat(balance).toFixed(7) : '0.0000000'} XLM</strong></p>
+              <p>Current Balance: <strong>{formatXlm(balance ? parseFloat(balance) || 0 : 0, i18n.language)} XLM</strong></p>
               {balances.length > 0 && (
                 <div className={styles.balanceChips}>
                   {balances.map((entry) => {
                     const code = entry.asset_type === 'native' ? 'XLM' : (entry.asset_code ?? '')
                     return (
                       <span key={code} className={styles.balanceChip}>
-                        {new Intl.NumberFormat(undefined, { maximumFractionDigits: 7 }).format(parseFloat(entry.balance) || 0)} {code}
+                        {formatNumber(parseFloat(entry.balance) || 0, i18n.language, { maximumFractionDigits: 7 })} {code}
                       </span>
                     )
                   })}

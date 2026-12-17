@@ -16,6 +16,7 @@ import { NetworkMismatchBanner } from '../components/wallet/NetworkMismatchBanne
 import { Skeleton, SkeletonAvatar, SkeletonCard, SkeletonText } from '../components/common/Skeleton'
 import CopyButton from '../components/common/CopyButton'
 import styles from './WalletPage.module.css'
+import { formatNumber, formatXlm } from '../utils/format'
 
 const STELLAR_EXPLORER = 'https://stellar.expert/explorer/testnet'
 
@@ -63,7 +64,7 @@ export function WalletPageSkeleton() {
 }
 
 function WalletPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { publicKey, connected, ready, connectionMethod, disconnect, hasCompletedWizard } = useWallet()
   const {
     balance,
@@ -104,7 +105,7 @@ function WalletPage() {
     }
     return (
       <span className={styles.balanceAmount}>
-        {parseFloat(balance).toFixed(7)}{' '}
+        {formatXlm(parseFloat(balance) || 0, i18n.language)}{' '}
         <span className={styles.balanceLabel}>XLM</span>
       </span>
     )
@@ -124,7 +125,7 @@ function WalletPage() {
           title={t('a11y.balanceChip', { code })}
         >
           <span className={styles.balanceChipAmount} aria-label={`${parseFloat(entry.balance)} ${code}`}>
-            {new Intl.NumberFormat(undefined, { maximumFractionDigits: 7 }).format(parseFloat(entry.balance) || 0)}
+            {formatNumber(parseFloat(entry.balance) || 0, i18n.language, { maximumFractionDigits: 7 })}
           </span>
           <span className={styles.balanceChipCode}>{code}</span>
         </span>

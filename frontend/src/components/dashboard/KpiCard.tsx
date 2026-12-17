@@ -5,6 +5,8 @@ import styles from './KpiCard.module.css';
 import { useAnimatedCounter } from '../../hooks/useAnimatedCounter';
 import { Skeleton } from '../common/Skeleton';
 import { Sparkline } from '../common/Sparkline';
+import { useTranslation } from 'react-i18next';
+import { formatNumber } from '../../utils/format';
 
 interface KpiCardProps {
   title: string;
@@ -15,6 +17,7 @@ interface KpiCardProps {
 }
 
 export const KpiCard: React.FC<KpiCardProps> = ({ title, value, sparklineData, loading }) => {
+  const { i18n } = useTranslation();
   // Numeric values animate with spring count-up; strings (e.g. "98.12%") render as-is
   const numericValue = typeof value === 'number' ? value : null;
   const displayValue = useAnimatedCounter(numericValue ?? 0);
@@ -48,7 +51,7 @@ export const KpiCard: React.FC<KpiCardProps> = ({ title, value, sparklineData, l
           aria-label={`${title}: ${numericValue}`}
           aria-live="polite"
         >
-          {displayValue.toLocaleString()}
+          {formatNumber(displayValue, i18n.language)}
         </div>
       ) : (
         <div className={styles.value}>{value}</div>

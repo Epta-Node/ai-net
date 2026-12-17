@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { rmSync } from 'node:fs';
 import path from 'path';
 
 /**
@@ -60,7 +61,16 @@ const VENDOR_GROUPS: Array<[string, (pkg: string) => boolean]> = [
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      name: 'exclude-mock-service-worker',
+      apply: 'build',
+      closeBundle() {
+        rmSync(path.resolve(__dirname, 'dist/mockServiceWorker.js'), { force: true });
+      },
+    },
+  ],
   resolve: {
     alias: {
       '@services': path.resolve(__dirname, './src/services'),

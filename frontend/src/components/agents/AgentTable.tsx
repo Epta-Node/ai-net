@@ -8,6 +8,7 @@ import { EmptyState } from '../common/EmptyState';
 import { Users, Plus } from 'lucide-react';
 import styles from './AgentTable.module.css';
 import { SkeletonTable } from '../common/Skeleton';
+import { formatDecimal } from '../../utils/format';
 
 interface AgentTableProps {
   agents: AgentRecord[];
@@ -38,7 +39,7 @@ export function AgentTable({
   onRowClick,
   pageSize = 25,
 }: AgentTableProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   // #877: pagination state
   const [page, setPage] = React.useState(0);
   const [size, setSize] = React.useState(pageSize);
@@ -83,7 +84,7 @@ export function AgentTable({
       key: 'price',
       header: t('agent.table.price'),
       sortable: true,
-      render: (agent) => <span className={styles.price}>{agent.price.toFixed(2)}</span>,
+      render: (agent) => <span className={styles.price}>{formatDecimal(agent.price, i18n.language, 2)}</span>,
     },
     {
       key: 'reputation',

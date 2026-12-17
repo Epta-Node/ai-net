@@ -29,7 +29,7 @@
 
 .searchIcon {
   position: absolute;
-  left: 10px;
+  inset-inline-start: 10px;
   color: var(--text-secondary);
   pointer-events: none;
 }
@@ -62,7 +62,7 @@ input[type='search'].searchInput {
 
 .clearSearch {
   position: absolute;
-  right: 8px;
+  inset-inline-end: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -272,7 +272,7 @@ input[type='search'].searchInput {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 .count {
@@ -367,7 +367,7 @@ input[type='search'].searchInput {
   }
 
   .actions {
-    margin-left: 0;
+    margin-inline-start: 0;
     width: 100%;
     justify-content: flex-end;
   }

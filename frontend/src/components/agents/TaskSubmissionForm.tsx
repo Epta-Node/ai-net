@@ -3,6 +3,7 @@ import { useForm, Controller, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { formatDecimal } from "../../utils/format";
 import { AlertCircle } from "lucide-react";
 import { DAGPreview } from "./DAGPreview";
 import { useTaskSubmit } from "../../hooks/useTaskSubmit";
@@ -444,7 +445,7 @@ export function TaskSubmissionForm() {
               <dt>{t("task.submit.budgetLabel")}</dt>
               <dd data-testid="summary-budget">
                 {typeof watchedValues.maxBudgetXLM === "number"
-                  ? watchedValues.maxBudgetXLM.toFixed(2)
+                  ? formatDecimal(watchedValues.maxBudgetXLM, i18n.language, 2)
                   : "0.10"}{" "}
                 XLM
               </dd>

@@ -4,6 +4,7 @@ import { Capability, AgentResult, ResearchReportResult, CodingResult, RiskResult
 import RiskMatrix from './RiskMatrix';
 import DesignRenderer from './DesignRenderer';
 import { Maximize2, Minimize2, Search, Clock, Cpu, Sparkles, X } from 'lucide-react';
+import { formatDecimal, formatNumber } from '../../utils/format';
 
 const ResearchReportRenderer = React.lazy(() => import('./ResearchReportRenderer'));
 const CodingRenderer = React.lazy(() => import('./CodingRenderer'));
@@ -43,7 +44,7 @@ const AgentOutputRenderer: React.FC<Props> = ({
   searchQuery: controlledSearchQuery,
   onSearchChange,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [internalSearchQuery, setInternalSearchQuery] = useState<string>(
     controlledSearchQuery ?? ''
   );
@@ -127,7 +128,7 @@ const AgentOutputRenderer: React.FC<Props> = ({
   const formattedTime =
     executionTimeMs !== undefined
       ? executionTimeMs >= 1000
-        ? `${(executionTimeMs / 1000).toFixed(2)}s`
+        ? `${formatDecimal(executionTimeMs / 1000, i18n.language, 2)}s`
         : `${executionTimeMs}ms`
       : null;
 
@@ -206,7 +207,7 @@ const AgentOutputRenderer: React.FC<Props> = ({
             }}
           >
             <Cpu size={12} />
-            <span>{tokenCount.toLocaleString()} tokens</span>
+            <span>{formatNumber(tokenCount, i18n.language)} tokens</span>
           </span>
         )}
       </div>

@@ -220,11 +220,11 @@
 }
 
 .navBtnLeft {
-  left: 20px;
+  inset-inline-start: 20px;
 }
 
 .navBtnRight {
-  right: 20px;
+  inset-inline-end: 20px;
 }
 
 .thumbnailsBar {

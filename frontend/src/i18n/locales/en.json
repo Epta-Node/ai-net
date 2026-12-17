@@ -477,5 +477,12 @@
     "dashboard": {
       "totalCost": "LLM spend"
     }
-  }
+  },
+  "page.unauthorized.title": "Sign in required",
+  "page.unauthorized.body": "Your session expired or you are not signed in. Connect your wallet to continue.",
+  "page.unauthorized.goHome": "Back to home",
+  "page.forbidden.title": "Access denied",
+  "page.forbidden.body": "You do not have permission to view this resource.",
+  "page.forbidden.goDashboard": "Go to dashboard",
+  "page.forbidden.goHome": "Back to home"
 }

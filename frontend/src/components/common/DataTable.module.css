@@ -23,7 +23,7 @@
   color: var(--text-secondary);
   font-size: 0.75rem;
   font-weight: 600;
-  text-align: left;
+  text-align: start;
 }
 
 .stickyHeader th {
@@ -34,7 +34,7 @@
 }
 
 .sortableHeader {
-  text-align: left;
+  text-align: start;
 }
 
 .sortButton {
@@ -47,7 +47,7 @@
   color: inherit;
   cursor: pointer;
   font: inherit;
-  text-align: left;
+  text-align: start;
   border-radius: 6px;
   transition: color 0.15s ease, transform 0.1s ease;
 }

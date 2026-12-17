@@ -4,6 +4,7 @@ import type { AgentRecord } from '../../types/api'
 import { ReputationStars } from './ReputationStars'
 import { AgentReputationTrend } from './AgentReputationTrend'
 import { useAgentReputation } from '../../hooks/useAgentReputation'
+import { formatDecimal } from '../../utils/format'
 import styles from './AgentDetailModal.module.css'
 import { Modal } from './Modal'
 
@@ -15,7 +16,7 @@ interface AgentDetailModalProps {
 }
 
 export function AgentDetailModal({ agent, onClose }: AgentDetailModalProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   // Fetch reputation history for this agent (Issue #629)
   const { data: reputation } = useAgentReputation(agent?.id ?? '')
 
@@ -55,7 +56,7 @@ export function AgentDetailModal({ agent, onClose }: AgentDetailModalProps) {
 
           <div className={styles.field}>
             <dt>{t('common.price')}</dt>
-            <dd className={styles.value}>{agent.price.toFixed(2)} XLM</dd>
+            <dd className={styles.value}>{formatDecimal(agent.price, i18n.language, 2)} XLM</dd>
           </div>
 
           <div className={styles.field}>

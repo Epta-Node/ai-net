@@ -499,5 +499,12 @@
       "xlmPaid": "XLM Paid Out",
       "uptime": "Uptime"
     }
-  }
+  },
+  "page.unauthorized.title": "需要登录",
+  "page.unauthorized.body": "您的会话已过期或尚未登录。请连接钱包以继续。",
+  "page.unauthorized.goHome": "返回首页",
+  "page.forbidden.title": "访问被拒绝",
+  "page.forbidden.body": "您没有查看此资源的权限。",
+  "page.forbidden.goDashboard": "前往仪表盘",
+  "page.forbidden.goHome": "返回首页"
 }

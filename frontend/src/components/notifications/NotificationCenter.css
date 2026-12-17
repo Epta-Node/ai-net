@@ -3,7 +3,7 @@
 .notification-panel {
   position: absolute;
   top: calc(100% + 12px);
-  right: 0;
+  inset-inline-end: 0;
   width: 380px;
   max-width: calc(100vw - 32px);
   background: var(--bg-surface, var(--surface-primary));
@@ -307,7 +307,7 @@
 .notification-unread-dot {
   position: absolute;
   top: 14px;
-  right: 14px;
+  inset-inline-end: 14px;
   width: 7px;
   height: 7px;
   border-radius: var(--radius-round);
@@ -411,7 +411,7 @@
   font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
-  text-align: left;
+  text-align: start;
   transition: all 0.2s ease;
   border-radius: 8px;
 }

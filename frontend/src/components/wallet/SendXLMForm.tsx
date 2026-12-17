@@ -21,9 +21,10 @@ import {
   type WalletTransferValues,
 } from "../../schemas/wallet";
 import styles from "./SendXLMForm.module.css";
+import { formatXlm } from "../../utils/format";
 
 const HORIZON_URL = "https://horizon-testnet.stellar.org";
-const TRANSACTION_FEE_XLM = (Number(BASE_FEE) / 10_000_000).toFixed(7);
+const TRANSACTION_FEE_XLM = Number(BASE_FEE) / 10_000_000;
 
 interface ConfirmationData {
   destination: string;
@@ -32,7 +33,7 @@ interface ConfirmationData {
 }
 
 export function SendXLMForm() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { publicKey, keypair, connected, connectionMethod } = useWallet();
   const { balance } = useWalletBalance(publicKey);
   const { showToast } = useToast();
@@ -256,7 +257,7 @@ export function SendXLMForm() {
           />
           <p id="amount-balance" className={styles.helper}>
             {t("wallet.send.availableBalance", {
-              balance: parseFloat(balance).toFixed(7),
+              balance: formatXlm(parseFloat(balance) || 0, i18n.language),
             })}
           </p>
           <p
@@ -370,7 +371,7 @@ export function SendXLMForm() {
                   {t("wallet.send.fee", { defaultValue: "Network fee" })}
                 </span>
                 <span className={styles.confirmValue}>
-                  {TRANSACTION_FEE_XLM} XLM
+                  {formatXlm(TRANSACTION_FEE_XLM, i18n.language)} XLM
                 </span>
               </div>
               {confirmation.memo && (

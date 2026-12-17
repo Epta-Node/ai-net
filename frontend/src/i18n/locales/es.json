@@ -477,5 +477,12 @@
   },
   "page.dashboard.emptyTitle": "Los datos del panel no están disponibles",
   "page.dashboard.emptyDescription": "Las estadísticas de la red aparecerán aquí cuando el servicio devuelva datos.",
-  "page.dashboard.unknownError": "Ocurrió un error inesperado en el panel."
+  "page.dashboard.unknownError": "Ocurrió un error inesperado en el panel.",
+  "page.unauthorized.title": "Inicio de sesión requerido",
+  "page.unauthorized.body": "Tu sesión expiró o no has iniciado sesión. Conecta tu billetera para continuar.",
+  "page.unauthorized.goHome": "Volver al inicio",
+  "page.forbidden.title": "Acceso denegado",
+  "page.forbidden.body": "No tienes permiso para ver este recurso.",
+  "page.forbidden.goDashboard": "Ir al panel",
+  "page.forbidden.goHome": "Volver al inicio"
 }

@@ -11,7 +11,7 @@
 .table th,
 .table td {
   padding: 14px 16px;
-  text-align: left;
+  text-align: start;
   border-bottom: 1px solid var(--panel-border);
   vertical-align: middle;
 }
@@ -125,7 +125,7 @@
 .starFill {
   position: absolute;
   top: 0;
-  left: 0;
+  inset-inline-start: 0;
   height: 100%;
   overflow: hidden;
   display: inline-flex;
@@ -137,7 +137,7 @@
 }
 
 .starValue {
-  margin-left: 6px;
+  margin-inline-start: 6px;
   font-size: 0.8rem;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;

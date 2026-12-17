@@ -1,5 +1,7 @@
 import React from 'react'
-import { Star, ShieldCheck, Zap } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { Star, Zap } from 'lucide-react'
+import { formatDecimal } from '../../utils/format'
 import type { AgentRecord } from '../../types/api'
 import { fuzzyMatch } from '../../utils/fuzzy'
 
@@ -51,6 +53,7 @@ export const AgentCard: React.FC<AgentCardProps> = ({
   onClick,
   className = '',
 }) => {
+  const { i18n } = useTranslation()
   const isOnline = agent.status === 'active' || agent.status === 'online'
 
   return (
@@ -116,7 +119,7 @@ export const AgentCard: React.FC<AgentCardProps> = ({
 
         <div className="flex items-center gap-1 text-xs text-[var(--text-muted,#737373)]">
           <Star size={14} className="fill-amber-400 text-amber-400" />
-          <span className="font-medium text-[var(--text-primary,#fff)]">{agent.reputation.toFixed(1)}</span>
+          <span className="font-medium text-[var(--text-primary,#fff)]">{formatDecimal(agent.reputation, i18n.language, 1)}</span>
         </div>
       </div>
     </div>

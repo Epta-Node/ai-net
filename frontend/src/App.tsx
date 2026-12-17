@@ -9,6 +9,9 @@ import { RouteProgressProvider } from './context/RouteProgressContext'
 import RouteProgressBar from './components/layout/RouteProgressBar'
 import { ThemeProvider } from './context/ThemeContext'
 import { NotFoundPage } from './pages/NotFoundPage'
+import { UnauthorizedPage } from './pages/UnauthorizedPage'
+import { ForbiddenPage } from './pages/ForbiddenPage'
+import { AuthStatusListener } from './components/auth/AuthStatusListener'
 import AppShell from './components/layout/AppShell'
 import LandingPage from './pages/LandingPage'
 import ErrorBoundary from './components/common/ErrorBoundary'
@@ -17,6 +20,7 @@ import { ProtectedRoute } from './components/auth/ProtectedRoute'
 import { CommandPalette } from './components/common/CommandPalette'
 import { MotionProvider } from './components/common/MotionProvider'
 import { useCommandPalette } from './hooks/useCommandPalette'
+import { useTextDirection } from './hooks/useTextDirection'
 import './components/common/Toast.css'
 
 // Route-level code splitting: every page except LandingPage (kept eager so
@@ -35,6 +39,9 @@ const RendererDemoPage = lazy(() => import('./pages/RendererDemoPage'))
 // calls useNavigate(), useTheme() and useWallet(), which all require their
 // context providers to be mounted above this component.
 const RoutedContent: React.FC = () => {
+  // Keep <html lang/dir> in step with the active locale so future RTL locales
+  // are viable (#732).
+  useTextDirection()
   const { isOpen, closePalette, commands } = useCommandPalette()
 
   return (
@@ -95,6 +102,10 @@ const RoutedContent: React.FC = () => {
                       </ProtectedRoute>
                     }
                   />
+                  {/* Auth failure states (#731). Public so a 401/403 can land
+                      here even after the session is cleared. */}
+                  <Route path="/unauthorized" element={<UnauthorizedPage />} />
+                  <Route path="/forbidden" element={<ForbiddenPage />} />
                   {import.meta.env.DEV && (
                     <Route path="/renderer-demo" element={<RendererDemoPage />} />
                   )}
@@ -127,6 +138,7 @@ const App: React.FC = () => {
                   <RouteProgressProvider>
                     <Router>
                       <RouteProgressBar />
+                      <AuthStatusListener />
                       <RoutedContent />
                     </Router>
                   </RouteProgressProvider>

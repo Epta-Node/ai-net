@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { formatDecimal } from '../../utils/format';
 import { nodeDurationMs, type NodeExecInfo } from '../../utils/buildLiveDag';
 import './dagNodeStatus.css';
 
@@ -29,6 +31,7 @@ export function NodePanel({
   exec,
   onClose,
 }: NodePanelProps) {
+  const { i18n } = useTranslation();
   const ref = useFocusTrap<HTMLElement>(true);
   const [expanded, setExpanded] = useState(false);
   const duration = nodeDurationMs(exec);
@@ -52,14 +55,14 @@ export function NodePanel({
       style={{
         position: 'fixed',
         top: 0,
-        right: 0,
+        insetInlineEnd: 0,
         bottom: 0,
         width: 'min(420px, 100vw)',
         overflowY: 'auto',
         padding: 'var(--space-4)',
         background: 'var(--surface-elevated)',
         color: 'var(--text-primary)',
-        borderLeft: '1px solid var(--border-primary)',
+        borderInlineStart: '1px solid var(--border-primary)',
       }}
     >
       <header style={{ display: 'flex', justifyContent: 'space-between', gap: 'var(--space-2)' }}>
@@ -86,7 +89,7 @@ export function NodePanel({
         {duration !== undefined && (
           <>
             <dt>Duration</dt>
-            <dd>{(duration / 1000).toFixed(1)}s</dd>
+            <dd>{formatDecimal(duration / 1000, i18n.language, 1)}s</dd>
           </>
         )}
         {tokenCost !== undefined && (

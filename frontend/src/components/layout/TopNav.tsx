@@ -10,6 +10,7 @@ import './TopNav.css'
 import useTheme from '../../hooks/useTheme'
 import { useWalletBalance } from '../../hooks/useWalletBalance'
 import { useAnimatedCounter } from '../../hooks/useAnimatedCounter'
+import { formatDecimal } from '../../utils/format'
 import { Sun, Moon, Monitor } from 'lucide-react'
 
 interface TopNavProps {
@@ -176,7 +177,7 @@ const TopNav: React.FC<TopNavProps> = ({
                 title={balanceXLM ? `${balanceXLM} XLM` : 'Loading balance...'}
                 style={{ fontSize: '11px', fontWeight: 600 }}
               >
-                {balanceLoading && !balanceXLM ? '...' : `${animatedBalance.toFixed(2)} XLM`}
+                {balanceLoading && !balanceXLM ? '...' : `${formatDecimal(animatedBalance, i18n.language, 2)} XLM`}
               </span>
               {networkLabel && (
                 <span

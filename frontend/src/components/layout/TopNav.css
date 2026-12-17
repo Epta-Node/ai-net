@@ -1,8 +1,8 @@
 .top-nav {
   position: fixed;
   top: 0;
-  left: 0;
-  right: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
   height: 64px;
   background: var(--bg-primary);
   border-bottom: 1px solid var(--border-color);
@@ -127,7 +127,7 @@
 .notification-badge {
   position: absolute;
   top: -4px;
-  right: -4px;
+  inset-inline-end: -4px;
   min-width: 18px;
   height: 18px;
   padding: 0 4px;
