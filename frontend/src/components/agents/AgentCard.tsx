@@ -80,7 +80,7 @@ export const AgentCard: React.FC<AgentCardProps> = ({
           <span
             className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
               isOnline
-                ? 'bg-emerald-950/60 text-emerald-400 border border-emerald-800/40'
+                ? 'bg-[var(--status-success-surface)] text-[var(--status-success-text)] border border-[var(--status-success-border)]'
                 : 'bg-zinc-800 text-zinc-400 border border-zinc-700'
             }`}
           >

@@ -81,6 +81,30 @@ export function downloadTextFile(content: string, filename: string, mimeType: st
 }
 
 /**
+ * Download an object URL that the caller owns, as `filename`.
+ *
+ * Unlike {@link downloadTextFile} this does not revoke the URL: the PDF
+ * preview keeps showing the same blob after the download, and revokes it when
+ * the modal closes.
+ */
+export function downloadObjectUrl(url: string, filename: string): void {
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.rel = 'noopener';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
+
+/** Download a Blob as `filename`, revoking its temporary object URL afterwards. */
+export function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  downloadObjectUrl(url, filename);
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+/**
  * Copy `text` to the clipboard, falling back to a hidden textarea when the
  * async Clipboard API is unavailable (non-secure context, older Safari).
  */

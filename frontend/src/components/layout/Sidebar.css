@@ -34,8 +34,8 @@
   font-weight: 600;
   letter-spacing: 0.6px;
   text-transform: uppercase;
-  color: var(--text-secondary, #64748b);
-  opacity: 0.6;
+  /* Was text-secondary at 60% opacity: ~3:1, below WCAG AA (#1024). */
+  color: var(--text-muted, #64748b);
 }
 
 /*
@@ -101,7 +101,8 @@
 }
 
 .nav-item.active {
-  color: var(--primary, #3b82f6);
+  /* --primary on the active pill is ~4.1:1 in the dark theme (#1024). */
+  color: var(--accent-text-strong, #3b82f6);
 }
 
 /*

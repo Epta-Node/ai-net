@@ -167,6 +167,13 @@
   color: var(--status-success-strong);
 }
 
+/* Known address that cannot sign until the key is re-entered. Was 60%
+   opacity, which took the label below 3:1 (#1024); a dashed outline carries
+   the "not live" cue instead. */
+.wallet-chip.connected.awaiting-key {
+  border-style: dashed;
+}
+
 .wallet-chip.disconnected {
   background: var(--status-danger-surface);
   border-color: var(--status-danger-surface-strong);

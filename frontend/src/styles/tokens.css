@@ -10,6 +10,10 @@
   --surface-raised: #1a1f2e;
   --surface-elevated: #1e293b;
   --surface-muted: #334155;
+  /* Recessed panels (agent cards, filters). Referenced with dark fallbacks
+     that leaked into the light theme until defined here (#1024). */
+  --surface-sunken: var(--surface-secondary);
+  --surface-sunken-hover: var(--surface-elevated);
   --surface-overlay: rgba(10, 14, 20, 0.88);
   --surface-scrim: rgba(0, 0, 0, 0.65);
   --surface-glass: rgba(15, 23, 42, 0.6);
@@ -27,7 +31,7 @@
   --text-primary: #f5f7fa;
   --text-secondary: #8a93a3;
   --text-muted: #94a3b8;
-  --text-subtle: rgba(148, 163, 184, 0.6);
+  --text-subtle: rgba(148, 163, 184, 0.86);
   --text-disabled: rgba(148, 163, 184, 0.35);
   --text-inverse: #ffffff;
 
@@ -136,6 +140,11 @@
   --shadow-popover: 0 24px 80px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.04);
   --focus-ring: 0 0 0 3px rgba(99, 102, 241, 0.15);
   --focus-ring-info: 0 0 0 2px rgba(59, 130, 246, 0.25);
+  /* Keyboard focus indicator: >= 3:1 against every surface (WCAG 1.4.11, #1024). */
+  --focus-ring-color: #a78bfa;
+  /* Filled primary buttons: white label >= 4.5:1. --primary (#8b5cf6) is only ~4.2:1. */
+  --primary-solid: #7c3aed;
+  --primary-solid-hover: #6d28d9;
   --glow-info: 0 0 15px rgba(56, 189, 248, 0.4);
   --glow-success: 0 0 15px rgba(16, 185, 129, 0.4);
   --glow-danger: 0 0 15px rgba(239, 68, 68, 0.35);
@@ -167,6 +176,10 @@
   --surface-raised: #f3f4f6;
   --surface-elevated: #e9eef4;
   --surface-muted: #e2e8f0;
+  /* Recessed panels (agent cards, filters). Referenced with dark fallbacks
+     that leaked into the light theme until defined here (#1024). */
+  --surface-sunken: var(--surface-secondary);
+  --surface-sunken-hover: var(--surface-elevated);
   --surface-overlay: rgba(255, 255, 255, 0.92);
   --surface-scrim: rgba(15, 23, 42, 0.42);
   --surface-glass: rgba(248, 250, 252, 0.78);
@@ -183,8 +196,8 @@
 
   --text-primary: #0a0e14;
   --text-secondary: #475569;
-  --text-muted: #64748b;
-  --text-subtle: rgba(71, 85, 105, 0.72);
+  --text-muted: #5b6b80;
+  --text-subtle: rgba(71, 85, 105, 0.86);
   --text-disabled: rgba(71, 85, 105, 0.42);
   --text-inverse: #ffffff;
 
@@ -194,6 +207,9 @@
   --border-strong: #cbd5e1;
 
   --accent: #7c3aed;
+  --focus-ring-color: #6d28d9;
+  --primary-solid: #7c3aed;
+  --primary-solid-hover: #6d28d9;
   --accent-hover: #6d28d9;
   --accent-info: #0ea5e9;
   --accent-secondary: #6366f1;

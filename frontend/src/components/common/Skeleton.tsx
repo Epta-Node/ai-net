@@ -1,6 +1,38 @@
 // src/components/common/Skeleton.tsx
-import React from 'react';
+import React, { createContext, useContext } from 'react';
+import { useTranslation } from 'react-i18next';
 import styles from './Skeleton.module.css';
+
+/**
+ * Loading placeholders are announced as `role="status"` regions (#1024).
+ * A page-level placeholder wraps its pieces in `LoadingStatus`, so the
+ * nested primitives stay silent and the screen reader hears one label
+ * instead of one "Loading" per table or paragraph.
+ */
+const InsideLoadingStatus = createContext(false);
+
+export interface LoadingStatusProps extends React.HTMLAttributes<HTMLDivElement> {
+  /** Accessible name, e.g. "Loading dashboard". Defaults to "Loading". */
+  label?: string;
+  'data-testid'?: string;
+}
+
+export const LoadingStatus: React.FC<LoadingStatusProps> = ({ label, children, ...rest }) => {
+  const { t } = useTranslation();
+  return (
+    <div role="status" aria-busy="true" aria-label={label ?? t('a11y.loading')} {...rest}>
+      <InsideLoadingStatus.Provider value={true}>{children}</InsideLoadingStatus.Provider>
+    </div>
+  );
+};
+
+/** status-region props for a standalone placeholder; none when nested in one. */
+export function useLoadingStatusProps(): React.HTMLAttributes<HTMLDivElement> {
+  const nested = useContext(InsideLoadingStatus);
+  const { t } = useTranslation();
+  if (nested) return {};
+  return { role: 'status', 'aria-busy': true, 'aria-label': t('a11y.loading') };
+}
 
 export type SkeletonVariant = 'text' | 'circle' | 'rect' | 'card' | 'pill' | 'circular' | 'rectangular';
 
@@ -66,18 +98,21 @@ export const SkeletonText: React.FC<SkeletonTextProps> = ({
   lastLineWidth = '60%',
   className,
   'data-testid': testId,
-}) => (
-  <div className={[styles.textLines, className].filter(Boolean).join(' ')} data-testid={testId}>
-    {Array.from({ length: lines }, (_, i) => (
-      <Skeleton
-        key={i}
-        width={i === lines - 1 ? lastLineWidth : width}
-        height={height}
-        data-testid="skeleton-text-line"
-      />
-    ))}
-  </div>
-);
+}) => {
+  const status = useLoadingStatusProps();
+  return (
+    <div className={[styles.textLines, className].filter(Boolean).join(' ')} data-testid={testId} {...status}>
+      {Array.from({ length: lines }, (_, i) => (
+        <Skeleton
+          key={i}
+          width={i === lines - 1 ? lastLineWidth : width}
+          height={height}
+          data-testid="skeleton-text-line"
+        />
+      ))}
+    </div>
+  );
+};
 
 export interface SkeletonCardProps {
   children?: React.ReactNode;
@@ -125,22 +160,25 @@ export const SkeletonTable: React.FC<SkeletonTableProps> = ({
   className,
   rowTestId,
   'data-testid': testId,
-}) => (
-  <div className={[styles.table, className].filter(Boolean).join(' ')} data-testid={testId}>
-    {Array.from({ length: rows }, (_, r) => (
-      <div
-        key={r}
-        className={styles.tableRow}
-        style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }}
-        data-testid={rowTestId ?? 'skeleton-table-row'}
-      >
-        {Array.from({ length: columns }, (_, c) => (
-          <Skeleton key={c} width="100%" height="1rem" />
-        ))}
-      </div>
-    ))}
-  </div>
-);
+}) => {
+  const status = useLoadingStatusProps();
+  return (
+    <div className={[styles.table, className].filter(Boolean).join(' ')} data-testid={testId} {...status}>
+      {Array.from({ length: rows }, (_, r) => (
+        <div
+          key={r}
+          className={styles.tableRow}
+          style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }}
+          data-testid={rowTestId ?? 'skeleton-table-row'}
+        >
+          {Array.from({ length: columns }, (_, c) => (
+            <Skeleton key={c} width="100%" height="1rem" />
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+};
 
 export const SkeletonKpiCard: React.FC<{ className?: string }> = ({ className }) => (
   <SkeletonCard className={className}>
@@ -170,18 +208,18 @@ export const SkeletonChart: React.FC<{ className?: string }> = ({ className }) =
 );
 
 export const SkeletonDashboard: React.FC = () => (
-  <div className={styles.dashboard} data-testid="skeleton-dashboard" aria-busy="true">
+  <LoadingStatus className={styles.dashboard} data-testid="skeleton-dashboard">
     <div className={styles.dashboardKpis}>
       {Array.from({ length: 4 }, (_, index) => (
         <SkeletonKpiCard key={index} />
       ))}
     </div>
     <SkeletonTable rows={5} columns={4} />
-  </div>
+  </LoadingStatus>
 );
 
 export const SkeletonTaskDetail: React.FC = () => (
-  <div className={styles.taskDetail} data-testid="skeleton-task-detail" aria-busy="true">
+  <LoadingStatus className={styles.taskDetail} data-testid="skeleton-task-detail">
     <SkeletonCard>
       <Skeleton width="12rem" height="1.75rem" />
       <Skeleton width="16rem" height="0.75rem" />
@@ -192,5 +230,5 @@ export const SkeletonTaskDetail: React.FC = () => (
       <SkeletonCard><SkeletonText lines={6} /></SkeletonCard>
       <SkeletonCard><SkeletonText lines={4} /></SkeletonCard>
     </div>
-  </div>
+  </LoadingStatus>
 );

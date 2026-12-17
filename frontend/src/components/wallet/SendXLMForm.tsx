@@ -15,7 +15,7 @@ import {
 import { useWallet } from "../../context/WalletContext";
 import { useToast } from "../../context/ToastContext";
 import { useWalletBalance } from "../../hooks/useWalletBalance";
-import { signTransactionWithFreighter } from "../../services/freighter";
+import { FreighterService } from "../../services/freighterService";
 import {
   walletTransferSchemaWithBalance,
   type WalletTransferValues,
@@ -41,6 +41,7 @@ export function SendXLMForm() {
   const [confirmation, setConfirmation] = useState<ConfirmationData | null>(
     null,
   );
+  const confirmRef = useFocusTrap<HTMLDivElement>(confirmation !== null);
   const [submitting, setSubmitting] = useState(false);
   const [successTx, setSuccessTx] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -126,7 +127,9 @@ export function SendXLMForm() {
 
       let signedXdr: string;
       if (connectionMethod === "freighter") {
-        signedXdr = await signTransactionWithFreighter(
+        // The secret key stays inside Freighter: the extension signs and hands
+        // back the signed envelope. No local Keypair exists on this path (#1020).
+        signedXdr = await FreighterService.sign(
           transaction.toEnvelope().toXDR("base64"),
           publicKey!,
         );
@@ -279,6 +282,13 @@ export function SendXLMForm() {
           type="submit"
           className={styles.sendButton}
           disabled={submitting || Boolean(successTx)}
+          // Offline (#1023): aria-disabled keeps the tooltip reachable, and the
+          // click (also fired by implicit Enter submission) is cancelled.
+          aria-disabled={!online || undefined}
+          title={!online ? t(OFFLINE_UNAVAILABLE_KEY) : undefined}
+          onClick={(e) => {
+            if (!online) e.preventDefault();
+          }}
         >
           {submitting ? t("wallet.send.sending") : t("wallet.send.send")}
         </button>
@@ -317,6 +327,7 @@ export function SendXLMForm() {
       {confirmation && (
         <div className={styles.overlay} onClick={handleCancelConfirm}>
           <div
+            ref={confirmRef}
             className={styles.modal}
             onClick={(e) => e.stopPropagation()}
             role="dialog"

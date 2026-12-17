@@ -20,11 +20,13 @@ import {
   createTaskSchema,
   type TaskFormValues,
 } from "../../schemas/task";
+import { useOnlineStatus, OFFLINE_UNAVAILABLE_KEY } from "../../hooks/useOnlineStatus";
 
 const TOTAL_STEPS = 4;
 
 export function TaskSubmissionForm() {
   const { t, i18n } = useTranslation();
+  const online = useOnlineStatus();
   const navigate = useNavigate();
   const { showToast } = useToast();
   const { load, save, clear } = useTaskDraft();
@@ -459,6 +461,12 @@ export function TaskSubmissionForm() {
               id="btn-submit-task"
               className={styles.submitButton}
               disabled={isLoading}
+              // Offline (#1023): keep the tooltip reachable, cancel submission.
+              aria-disabled={!online || undefined}
+              title={!online ? t(OFFLINE_UNAVAILABLE_KEY) : undefined}
+              onClick={(e) => {
+                if (!online) e.preventDefault();
+              }}
             >
               {isLoading
                 ? t("task.submit.submitting")

@@ -23,7 +23,7 @@ describe('TopNav i18n and language switcher', () => {
   it('renders English copy by default', () => {
     renderNav()
     expect(screen.getByText('Not Connected')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Switch to English' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'EN, Switch to English' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: 'Switch to 中文' })).toHaveAttribute('aria-pressed', 'false')
   })
 

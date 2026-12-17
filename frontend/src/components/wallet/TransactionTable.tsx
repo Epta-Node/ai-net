@@ -198,7 +198,7 @@ export function TransactionTable({ transactions, loading, publicKey }: Transacti
       key: 'txHash',
       header: t('wallet.tx.tx'),
       render: (tx) => (
-        <a href={`${STELLAR_EXPLORER}/tx/${tx.txHash}`} target="_blank" rel="noopener noreferrer" className={styles.txLink} title={t('a11y.viewOnStellarExplorer')}>
+        <a href={`${STELLAR_EXPLORER}/tx/${tx.txHash}`} target="_blank" rel="noopener noreferrer" className={styles.txLink} title={t('a11y.viewOnStellarExplorer')} aria-label={t('a11y.viewOnStellarExplorer')}>
           <ExternalLink size={14} />
         </a>
       ),

@@ -3,7 +3,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate } from 'react-router-dom';
 import { useWallet } from '../hooks/useWallet';
-import { useNetworkStats } from '../hooks/useNetworkStats';
+import { useNetworkStats, isNetworkStatsKey } from '../hooks/useNetworkStats';
 import { DashboardLayout } from '../components/dashboard/DashboardLayout';
 import { KpiCard } from '../components/dashboard/KpiCard';
 import { NetworkHealthBadge } from '../components/dashboard/NetworkHealthBadge';
@@ -16,6 +16,7 @@ import {
   SkeletonAvatar,
   SkeletonCard,
   SkeletonTable,
+  LoadingStatus,
 } from '../components/common/Skeleton';
 import styles from './dashboard.module.css';
 import type { TimePoint, NetworkStats } from '../types/api';
@@ -44,7 +45,7 @@ export const DashboardSkeleton: React.FC = () => {
   const { t } = useTranslation();
 
   return (
-    <div data-testid="dashboard-skeleton" aria-busy="true" aria-label={t('a11y.loadingDashboard')}>
+    <LoadingStatus data-testid="dashboard-skeleton" label={t('a11y.loadingDashboard')}>
       <section className={styles.kpis}>
         {Array.from({ length: 4 }, (_, i) => (
           <SkeletonCard key={i} className={styles.kpiSkeleton} data-testid="dashboard-kpi-skeleton">
@@ -62,7 +63,7 @@ export const DashboardSkeleton: React.FC = () => {
         <h2 className={styles.heading}>{t('page.dashboard.recentTasks')}</h2>
         <SkeletonTable rows={5} columns={4} />
       </section>
-    </div>
+    </LoadingStatus>
   );
 };
 
@@ -108,6 +109,7 @@ export const DashboardPage: React.FC = () => {
 
   return (
     <DashboardLayout className="fade-in">
+      <LastUpdated match={isNetworkStatsKey} />
       <DashboardPanel
         loading={loading}
         error={error}

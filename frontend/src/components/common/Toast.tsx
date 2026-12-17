@@ -20,9 +20,15 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
   const { t } = useTranslation();
 
   return (
-    <div className="toast-container" role="status" aria-live="polite">
+    // Polite region for routine feedback; an error interrupts (#1024).
+    <div className="toast-container" role="status" aria-live="polite" data-testid="toast-container">
       {toasts.map((toast) => (
-        <div key={toast.id} className={`toast toast--${toast.type}`}>
+        <div
+          key={toast.id}
+          className={`toast toast--${toast.type}`}
+          {...(toast.type === 'error' ? { role: 'alert', 'aria-live': 'assertive' as const } : {})}
+          data-testid={`toast-${toast.type}`}
+        >
           <span className="toast__content">
             <span className={`toast__icon toast__icon--${toast.type}`} data-testid={`toast-icon-${toast.type}`}>
               {icons[toast.type]}

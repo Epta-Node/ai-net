@@ -14,6 +14,7 @@ coverage/
 **/target/
 playwright-report/
 playwright-report-visual/
+playwright-report-a11y/
 test-results/
 
 # Testnet contract farm output (deploy + gas + report artifacts)

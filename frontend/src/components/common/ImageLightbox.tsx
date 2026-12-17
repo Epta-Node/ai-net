@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { LightboxImage } from '../../hooks/useLightbox';
 import styles from './ImageLightbox.module.css';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 
 export interface ImageLightboxProps {
   isOpen: boolean;
@@ -56,6 +57,7 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({
   const [thumbErrors, setThumbErrors] = useState<Record<string, boolean>>({});
 
   const currentImage = images[currentIndex] || null;
+  const dialogRef = useFocusTrap<HTMLDivElement>(isOpen && !!currentImage);
 
   // Reset main-image load/error state whenever the active asset changes.
   useEffect(() => {
@@ -146,7 +148,11 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({
   return (
     <AnimatePresence>
       <motion.div
+        ref={dialogRef}
         className={styles.overlay}
+        role="dialog"
+        aria-modal="true"
+        aria-label={currentImage.title || t('a11y.imageViewer')}
         data-testid="lightbox-overlay"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
@@ -177,6 +183,7 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({
                 className={styles.iconBtn}
                 onClick={onZoomOut}
                 title={t('a11y.zoomOut')}
+                aria-label={t('a11y.zoomOut')}
                 data-testid="zoom-out-btn"
                 disabled={scale <= 1}
               >
@@ -189,6 +196,7 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({
                 className={styles.iconBtn}
                 onClick={onResetZoom}
                 title={t('a11y.resetZoom')}
+                aria-label={t('a11y.resetZoom')}
                 data-testid="zoom-reset-btn"
               >
                 <RotateCcw size={16} style={{ marginRight: 6 }} />
@@ -201,6 +209,7 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({
                 className={styles.iconBtn}
                 onClick={onZoomIn}
                 title={t('a11y.zoomIn')}
+                aria-label={t('a11y.zoomIn')}
                 data-testid="zoom-in-btn"
               >
                 <ZoomIn size={18} />
@@ -211,6 +220,7 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({
               className={styles.iconBtn}
               onClick={handleDownload}
               title={t('a11y.downloadImage')}
+              aria-label={t('a11y.downloadImage')}
               data-testid="download-btn"
             >
               <Download size={18} />
@@ -220,6 +230,7 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({
               className={`${styles.iconBtn} ${styles.closeBtn}`}
               onClick={onClose}
               title={t('a11y.closeLightbox')}
+              aria-label={t('a11y.closeLightbox')}
               data-testid="close-btn"
             >
               <X size={20} />

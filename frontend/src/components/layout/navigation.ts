@@ -16,6 +16,12 @@ export interface NavItem {
   /** i18n key for the visible label. */
   labelKey: string
   icon: LucideIcon
+  /**
+   * The destination only works with a network connection (it submits data),
+   * so the item is disabled with a "Not available offline" tooltip while the
+   * browser is offline (#1023).
+   */
+  offlineDisabled?: boolean
 }
 
 export interface NavGroup {
@@ -36,7 +42,7 @@ export const NAV_GROUPS: NavGroup[] = [
     id: 'work',
     labelKey: 'nav.group.work',
     items: [
-      { path: '/tasks/new', labelKey: 'nav.newTask', icon: PlusCircle },
+      { path: '/tasks/new', labelKey: 'nav.newTask', icon: PlusCircle, offlineDisabled: true },
       { path: '/tasks/history', labelKey: 'nav.taskHistory', icon: History },
       { path: '/agents', labelKey: 'nav.agents', icon: Bot },
     ],

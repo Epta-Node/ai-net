@@ -2,6 +2,7 @@ import React, { forwardRef, useEffect, useRef, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { motion, PanInfo } from 'framer-motion'
 import { NAV_GROUPS, NAV_ITEMS, isNavItemActive } from './navigation'
+import { useOnlineStatus, OFFLINE_UNAVAILABLE_KEY } from '../../hooks/useOnlineStatus'
 import { backdrop } from '../../utils/animationPresets'
 import './MobileDrawer.css'
 
@@ -26,6 +27,7 @@ const FOCUSABLE_SELECTOR =
 const MobileDrawer = forwardRef<HTMLDivElement, MobileDrawerProps>(
   ({ onClose, currentPath, onNavigate }, ref) => {
     const { t } = useTranslation()
+    const online = useOnlineStatus()
     const drawerRef = useRef<HTMLDivElement | null>(null)
     const previousFocusRef = useRef<HTMLElement | null>(null)
     const combinedRef = useCallback(
@@ -133,12 +135,16 @@ const MobileDrawer = forwardRef<HTMLDivElement, MobileDrawerProps>(
                   {group.items.map((item) => {
                     const isActive = isNavItemActive(currentPath, item.path)
                     const Icon = item.icon
+                    const blocked = !!item.offlineDisabled && !online
                     return (
                       <li key={item.path}>
                         <button
                           className={`nav-item ${isActive ? 'active' : ''}`}
-                          onClick={() => onNavigate(item.path)}
+                          onClick={() => !blocked && onNavigate(item.path)}
                           aria-current={isActive ? 'page' : undefined}
+                          aria-disabled={blocked || undefined}
+                          title={blocked ? t(OFFLINE_UNAVAILABLE_KEY) : undefined}
+                          style={blocked ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
                         >
                           <span className="nav-icon">
                             <Icon size={20} />

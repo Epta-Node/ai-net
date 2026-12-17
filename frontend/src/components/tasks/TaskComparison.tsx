@@ -19,6 +19,7 @@ import {
   formatDuration,
 } from '../../hooks/useTaskHistory';
 import styles from './TaskComparison.module.css';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -384,7 +385,7 @@ export const TaskComparison: React.FC<TaskComparisonProps> = ({
   };
 
   return (
-    <div className={styles.overlay} role="dialog" aria-modal="true" aria-label="Task comparison">
+    <div ref={dialogRef} className={styles.overlay} role="dialog" aria-modal="true" aria-label="Task comparison">
       {/* Backdrop */}
       <div className={styles.backdrop} onClick={onClose} aria-hidden="true" />
 

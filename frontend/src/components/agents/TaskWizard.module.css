@@ -188,7 +188,7 @@
 .nextButton,
 .submitButton {
   padding: 0.5rem 1rem;
-  background: var(--primary, var(--accent));
+  background: var(--primary-solid, var(--accent));
   color: var(--text-inverse);
   border: none;
   border-radius: var(--radius-md);
@@ -203,7 +203,7 @@
 
 .nextButton:hover:not(:disabled),
 .submitButton:hover:not(:disabled) {
-  background: var(--primary-hover, var(--accent-hover));
+  background: var(--primary-solid-hover, var(--accent-hover));
 }
 
 .nextButton:active:not(:disabled),

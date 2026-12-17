@@ -11,6 +11,8 @@ import MobileDrawer from './MobileDrawer'
 import Breadcrumb from './Breadcrumb'
 import Footer from '../landing/Footer'
 import './AppShell.css'
+import { OfflineBanner } from '../offline/OfflineBanner'
+import { useBackgroundSync } from '../../hooks/useBackgroundSync'
 
 interface AppShellProps {
   children: React.ReactNode
@@ -139,6 +141,9 @@ const AppShell: React.FC<AppShellProps> = ({ children }) => {
     setIsDrawerOpen((prev) => !prev)
   }, [])
 
+  // Re-fetch stale offline-cache entries when the connection returns (#1023).
+  useBackgroundSync()
+
   const handleNavigate = useCallback(
     (path: string) => {
       navigate(path)
@@ -191,6 +196,7 @@ const AppShell: React.FC<AppShellProps> = ({ children }) => {
         tabIndex={-1}
       >
         <Breadcrumb />
+        <OfflineBanner />
         <div className="main-content-body">
           {children}
         </div>

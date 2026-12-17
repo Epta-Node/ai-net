@@ -23,7 +23,7 @@
   z-index: 2000;
   padding: 10px 16px;
   border-radius: 0 0 8px 8px;
-  background: var(--primary, #3b82f6);
+  background: var(--primary-solid, #6d28d9);
   color: #ffffff;
   font-size: 14px;
   font-weight: 600;
