@@ -1,5 +1,5 @@
 import React, { Suspense, lazy } from 'react'
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
+import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom'
 import { I18nextProvider } from 'react-i18next'
 import i18n from './i18n'
 import { WalletProvider } from './context/WalletContext'
@@ -15,6 +15,7 @@ import { AuthStatusListener } from './components/auth/AuthStatusListener'
 import AppShell from './components/layout/AppShell'
 import LandingPage from './pages/LandingPage'
 import ErrorBoundary from './components/common/ErrorBoundary'
+import PageErrorBoundary from './components/common/PageErrorBoundary'
 import RouteLoader from './components/common/RouteLoader'
 import { ProtectedRoute } from './components/auth/ProtectedRoute'
 import { CommandPalette } from './components/common/CommandPalette'
@@ -32,6 +33,8 @@ const WalletPage = lazy(() => import('./pages/WalletPage'))
 const AgentsPage = lazy(() => import('./pages/AgentsPage'))
 const NewTaskPage = lazy(() => import('./pages/tasks/NewTaskPage'))
 const TaskHistoryPage = lazy(() => import('./pages/tasks/TaskHistoryPage'))
+const TaskHistoryTablePage = lazy(() => import('./pages/tasks/TaskHistoryTablePage'))
+const AgentAnalyticsPage = lazy(() => import('./pages/AgentAnalyticsPage'))
 const TaskDetailPage = lazy(() => import('./pages/TaskDetailPage'))
 const RendererDemoPage = lazy(() => import('./pages/RendererDemoPage'))
 
@@ -43,6 +46,7 @@ const RoutedContent: React.FC = () => {
   // are viable (#732).
   useTextDirection()
   const { isOpen, closePalette, commands } = useCommandPalette()
+  const { pathname } = useLocation()
 
   return (
     <>
@@ -52,6 +56,9 @@ const RoutedContent: React.FC = () => {
           path="/*"
           element={
             <AppShell>
+              {/* Page-level boundary (#1019): a crashing route keeps the shell
+                  and navigation; changing route clears the error. */}
+              <PageErrorBoundary resetKey={pathname}>
               <Suspense fallback={<RouteLoader />}>
                 <Routes>
                   <Route
@@ -75,6 +82,22 @@ const RoutedContent: React.FC = () => {
                     element={
                       <ProtectedRoute>
                         <AgentsPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/agents/:id/analytics"
+                    element={
+                      <ProtectedRoute>
+                        <AgentAnalyticsPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/tasks"
+                    element={
+                      <ProtectedRoute>
+                        <TaskHistoryTablePage />
                       </ProtectedRoute>
                     }
                   />
@@ -112,6 +135,7 @@ const RoutedContent: React.FC = () => {
                   <Route path="*" element={<NotFoundPage />} />
                 </Routes>
               </Suspense>
+              </PageErrorBoundary>
             </AppShell>
           }
         />

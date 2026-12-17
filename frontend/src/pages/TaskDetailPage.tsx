@@ -13,6 +13,7 @@ import { getTaskCost } from '../services/api';
 import type { TaskCost } from '../types/api';
 import { Skeleton, SkeletonText } from '../components/common/Skeleton';
 import { DAGPreview } from '../components/agents/DAGPreview';
+import SectionErrorBoundary from '../components/common/SectionErrorBoundary';
 import { NodeDetailPanel, type NodeDetailData } from '../components/agents/NodeDetailPanel';
 import { AlertCircle, CheckCircle2, Play, RefreshCw } from 'lucide-react';
 
@@ -392,12 +393,14 @@ const TaskDetailPage: React.FC = () => {
           {dagPreview && dagPreview.nodes.length > 0 ? (
             <div className="flex flex-col md:flex-row gap-3 p-3">
               <div className="flex-1 min-w-0">
-                <DAGPreview
-                  dagPreview={dagPreview}
-                  liveStatuses={liveStatuses}
-                  selectedNodeId={selectedNodeId}
-                  onNodeSelect={setSelectedNodeId}
-                />
+                <SectionErrorBoundary title="DAG preview">
+                  <DAGPreview
+                    dagPreview={dagPreview}
+                    liveStatuses={liveStatuses}
+                    selectedNodeId={selectedNodeId}
+                    onNodeSelect={setSelectedNodeId}
+                  />
+                </SectionErrorBoundary>
               </div>
               {selectedNode && (
                 <NodeDetailPanel node={selectedNode} onClose={() => setSelectedNodeId(null)} />
@@ -423,7 +426,9 @@ const TaskDetailPage: React.FC = () => {
           <TaskDetailTimeline nodes={nodes} outputs={outputs} />
         </div>
         <div className="lg:col-span-2">
-          <PaymentTimeline payments={payments} />
+          <SectionErrorBoundary title="Payment timeline">
+            <PaymentTimeline payments={payments} />
+          </SectionErrorBoundary>
         </div>
       </div>
     </div>

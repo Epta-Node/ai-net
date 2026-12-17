@@ -66,8 +66,13 @@ jest.mock("../src/services/featureFlags", () => ({
     streaming_responses: { enabled: true, source: "default" },
   })),
   setFlag: jest.fn(),
+  initFeatureFlagPersistence: jest.fn(),
+  listFlagRecords: jest.fn(() => []),
   KNOWN_FLAGS: ["streaming_responses", "quality_scorer"] as const,
 }));
+
+// ESM-only; pulled in through routes/adminAuth. Signature checks are not under test here.
+jest.mock("@noble/ed25519", () => ({ verifyAsync: jest.fn(async () => false) }));
 
 jest.mock("../src/services/tracing", () => ({
   tracingService: {
@@ -460,5 +465,165 @@ describe("Admin endpoint functionality", () => {
         .set("X-Admin-API-Key", ADMIN_KEY);
       expect(res.status).toBe(400);
     });
+  });
+});
+
+// ── Route enumeration (#559) ─────────────────────────────────────────────────
+/* eslint-disable @typescript-eslint/no-var-requires, @typescript-eslint/no-require-imports, @typescript-eslint/no-explicit-any */
+//
+// The hand-maintained lists above only cover routes someone remembered to add.
+// This block walks every route actually registered on the operator-only
+// routers and asserts each one is rejected without a valid admin key, so a
+// newly added route that forgets the guard fails here by default.
+
+type RegisteredRoute = { method: string; path: string };
+
+/** Static mount prefix of a nested router layer (Express 4 internals). */
+function mountPrefix(layer: any): string {
+  if (layer.regexp?.fast_slash) return "";
+  const source: string = layer.regexp?.source ?? "";
+  const match = /^\^((?:\\\/[\w-]+)+)\\\/\?\(\?=\\\/\|\$\)$/i.exec(source);
+  if (!match) {
+    throw new Error(
+      `Cannot derive the mount path of nested router (${source}); extend mountPrefix().`,
+    );
+  }
+  return match[1].replace(/\\\//g, "/");
+}
+
+function enumerateRoutes(router: Router, prefix = ""): RegisteredRoute[] {
+  const out: RegisteredRoute[] = [];
+  for (const layer of (router as any).stack ?? []) {
+    if (layer.route) {
+      const paths: string[] = Array.isArray(layer.route.path)
+        ? layer.route.path
+        : [layer.route.path];
+      for (const p of paths) {
+        for (const method of Object.keys(layer.route.methods)) {
+          if (method === "_all") continue;
+          out.push({ method, path: `${prefix}${p}`.replace(/\/+$/, "") || "/" });
+        }
+      }
+    } else if (layer.name === "router" && layer.handle?.stack) {
+      out.push(...enumerateRoutes(layer.handle, `${prefix}${mountPrefix(layer)}`));
+    }
+  }
+  return out;
+}
+
+/** Replace `:param` segments with a concrete value so the URL can be requested. */
+function concretePath(path: string): string {
+  return path.replace(/:(\w+)\??/g, "x-$1");
+}
+
+type GuardedRouter = { mount: string; build: () => Router };
+
+function guardedRouters(): GuardedRouter[] {
+  const { createAdminRouter, createAdminQueueRouter } = require("../src/api/routes/admin");
+  const { createReconciliationRouter } = require("../src/api/routes/reconciliation");
+  const { createFlagsRouter } = require("../src/api/routes/flags");
+  const { createRateLimitRouter } = require("../src/api/routes/ratelimit");
+  const { auditRouter } = require("../src/api/routes/audit");
+  const { adminQuotaRouter } = require("../src/api/routes/walletQuota");
+  const { adminAuditRouter } = require("../src/api/routes/adminAudit");
+  return [
+    { mount: "/api/admin", build: () => createAdminRouter({ queue: mockJobQueue as any }) },
+    { mount: "/api/admin/queue", build: () => createAdminQueueRouter(mockJobQueue as any) },
+    { mount: "/api/reconciliation", build: () => createReconciliationRouter() },
+    { mount: "/api/admin/flags", build: () => createFlagsRouter() },
+    { mount: "/api/ratelimit", build: () => createRateLimitRouter() },
+    { mount: "/api/admin/audit", build: () => auditRouter },
+    // Not mounted by the app today; guarded anyway so mounting them is safe.
+    { mount: "/api/admin", build: () => adminQuotaRouter },
+    { mount: "/api/admin/audit", build: () => adminAuditRouter },
+  ];
+}
+
+/** Admin-only routes on routers that also serve public endpoints. */
+const ADMIN_ROUTES_ON_PUBLIC_ROUTERS: RegisteredRoute[] = [
+  { method: "post", path: "/metrics/reset" },
+  { method: "get", path: "/health/traces/x-traceId" },
+  { method: "get", path: "/health/dashboard" },
+];
+
+function buildEnumerationApp(): { app: express.Express; routes: RegisteredRoute[] } {
+  const app = express();
+  app.use(express.json());
+  const routes: RegisteredRoute[] = [];
+  for (const { mount, build } of guardedRouters()) {
+    const router = build();
+    app.use(mount, router);
+    for (const route of enumerateRoutes(router)) {
+      routes.push({
+        method: route.method,
+        path: concretePath(`${mount}${route.path === "/" ? "" : route.path}`),
+      });
+    }
+  }
+  const { createMetricsRouter } = require("../src/api/routes/metrics");
+  app.use("/metrics", createMetricsRouter());
+  app.use("/health", require("../src/api/routes/health").healthRouter);
+  routes.push(...ADMIN_ROUTES_ON_PUBLIC_ROUTERS);
+  return { app, routes };
+}
+
+describe("Admin route enumeration (#559)", () => {
+  it("discovers the operator surface (sanity check on the walker)", () => {
+    const { routes } = buildEnumerationApp();
+    const keys = routes.map((r) => `${r.method.toUpperCase()} ${r.path}`);
+    // A handful of known routes: if these vanish, the walker broke, not the guard.
+    expect(keys).toEqual(
+      expect.arrayContaining([
+        "POST /api/admin/retry/x-id",
+        "GET /api/admin/jobs",
+        "GET /api/admin/dead-letter",
+        "GET /api/admin/queue/status",
+        "POST /api/reconciliation/run",
+        "GET /api/reconciliation/report",
+        "GET /api/admin/flags",
+        "POST /metrics/reset",
+      ]),
+    );
+    expect(routes.length).toBeGreaterThan(30);
+  });
+
+  it("rejects every registered admin route with 401 when no key is presented", async () => {
+    const { app, routes } = buildEnumerationApp();
+    const unguarded: string[] = [];
+    for (const { method, path } of routes) {
+      const res = await (request(app) as any)[method](path);
+      if (res.status !== 401) unguarded.push(`${method.toUpperCase()} ${path} -> ${res.status}`);
+    }
+    expect(unguarded).toEqual([]);
+  });
+
+  it("rejects every registered admin route with 401 when a wrong key is presented", async () => {
+    const { app, routes } = buildEnumerationApp();
+    const unguarded: string[] = [];
+    for (const { method, path } of routes) {
+      const res = await (request(app) as any)[method](path).set("X-Admin-API-Key", "wrong-key");
+      if (res.status !== 401) unguarded.push(`${method.toUpperCase()} ${path} -> ${res.status}`);
+    }
+    expect(unguarded).toEqual([]);
+  });
+
+  it("fails closed with 503 on every registered admin route when ADMIN_API_KEY is unset", async () => {
+    // Build first: some routers read config at import time. The guard resolves
+    // the key per request through a fresh config load, which then sees it unset.
+    const { app, routes } = buildEnumerationApp();
+    const originalKey = process.env.ADMIN_API_KEY;
+    process.env.ADMIN_API_KEY = "";
+    jest.resetModules();
+    try {
+      const notClosed: string[] = [];
+      for (const { method, path } of routes) {
+        const res = await (request(app) as any)[method](path).set("X-Admin-API-Key", ADMIN_KEY);
+        if (res.status !== 503) notClosed.push(`${method.toUpperCase()} ${path} -> ${res.status}`);
+      }
+      expect(notClosed).toEqual([]);
+    } finally {
+      process.env.ADMIN_API_KEY = originalKey;
+      jest.resetModules();
+    }
   });
 });

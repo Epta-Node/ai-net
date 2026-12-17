@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { formatDecimal } from "../../utils/format";
 import { AlertCircle } from "lucide-react";
 import { DAGPreview } from "./DAGPreview";
+import SectionErrorBoundary from "../common/SectionErrorBoundary";
 import { useTaskSubmit } from "../../hooks/useTaskSubmit";
 import { useToast } from "../../context/ToastContext";
 import { useTaskDraft } from "../../hooks/useTaskDraft";
@@ -393,9 +394,11 @@ export function TaskSubmissionForm() {
         <div className={styles.field}>
           <h3 className={styles.sectionTitle}>{t("task.submit.dagTitle")}</h3>
           <div id="dag-preview">
-            <DAGPreview
-              dagPreview={liveDag.nodes.length > 0 ? liveDag : undefined}
-            />
+            <SectionErrorBoundary title="DAG preview">
+              <DAGPreview
+                dagPreview={liveDag.nodes.length > 0 ? liveDag : undefined}
+              />
+            </SectionErrorBoundary>
           </div>
         </div>
 
