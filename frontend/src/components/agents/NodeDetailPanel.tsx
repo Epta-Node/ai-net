@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { StatusChip } from '../common/StatusChip';
 import styles from './DAGPreview.module.css';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -76,11 +77,8 @@ export function NodeDetailPanel({ node, onClose }: NodeDetailPanelProps) {
       <dl className={styles.panelBody}>
         <div className={styles.panelRow}>
           <dt className={styles.panelLabel}>{t('agent.dag.tooltip.status')}</dt>
-          <dd
-            className={`${styles.panelValue} ${styles[`status_${status}`] ?? ''}`}
-            data-testid="node-detail-status"
-          >
-            {status}
+          <dd className={styles.panelValue} data-testid="node-detail-status">
+            <StatusChip status={node.status ?? 'pending'} />
           </dd>
         </div>
 
