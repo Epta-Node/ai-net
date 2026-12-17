@@ -448,7 +448,7 @@ export class ConfigValidationError extends Error {
 
 let cachedConfig: Config | null = null;
 
-function withRuntimeDefaults(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+export function withRuntimeDefaults(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const nodeEnv = env.NODE_ENV ?? 'development';
   const dbUrl = env.DATABASE_URL ?? env.DB_PATH;
   const testDefaults =

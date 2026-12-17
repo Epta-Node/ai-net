@@ -117,7 +117,12 @@ describe('assertDailyTaskQuota (Issue #738)', () => {
     expect(error.statusCode).toBe(429);
     expect(error.code).toBe('RATE_LIMITED');
     expect(error.message).toBe('Daily task limit reached (max 10 per 24 hours)');
-    expect(error.details).toEqual({ limit: 10, window: '24h' });
+    expect(error.details).toEqual({
+      limit: 10,
+      window: '24h',
+      retryAfterSeconds: expect.any(Number),
+    });
+    expect((error.details as { retryAfterSeconds: number }).retryAfterSeconds).toBeGreaterThan(0);
   });
 
   it('carries the correlation id through to the error', () => {
@@ -139,7 +144,11 @@ describe('assertDailyTaskQuota (Issue #738)', () => {
       expect((err as RateLimitError).message).toBe(
         'Daily task limit reached (max 10 per 1 hours)',
       );
-      expect((err as RateLimitError).details).toEqual({ limit: 10, window: '1h' });
+      expect((err as RateLimitError).details).toEqual({
+        limit: 10,
+        window: '1h',
+        retryAfterSeconds: expect.any(Number),
+      });
     }
   });
 

@@ -4,6 +4,7 @@ import { getConfig } from "../../config";
 import { createLogger } from "../../utils/logger";
 import type { RateLimitRule } from "../rateLimitRules";
 import { RateLimitError } from "../../errors/RateLimitError";
+import { tooManyRequests } from "./tooManyRequests";
 
 const logger = createLogger({ module: "rateLimit" });
 
@@ -116,10 +117,7 @@ export function createRateLimiter(opts: RateLimitOptions = {}): RateLimiter {
     if (win.timestamps.length >= maxRequests) {
       const retryAfter = Math.ceil((resetAtMs - now) / 1000);
       setRateLimitHeaders(res, maxRequests, 0, resetAtMs, true);
-      res.setHeader("Retry-After", String(retryAfter));
-      res
-        .status(429)
-        .json({ error: { message: "Too many requests", code: "RATE_LIMITED" } });
+      tooManyRequests(res, retryAfter, { resetAtSeconds: resetAtMs / 1000 });
       return;
     }
 
@@ -480,11 +478,8 @@ export function agentAuthFailureGuard(req: Request, res: Response, next: NextFun
   const resetAtMs = (timestamps[0] ?? now) + windowMs;
   const retryAfter = Math.max(1, Math.ceil((resetAtMs - now) / 1000));
   setRateLimitHeaders(res, maxFailures, 0, resetAtMs, true);
-  res.setHeader("Retry-After", String(retryAfter));
-  res.status(429).json({
-    error: {
-      message: "Too many failed agent authentication attempts",
-      code: "RATE_LIMITED",
-    },
+  tooManyRequests(res, retryAfter, {
+    message: "Too many failed agent authentication attempts",
+    resetAtSeconds: resetAtMs / 1000,
   });
 }

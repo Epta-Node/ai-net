@@ -10,6 +10,7 @@ import type { EventStore, StoredEvent } from '../../events/eventStore';
 import type { Task } from '../../types/task';
 import { WS_CLOSE } from '../../types/stream';
 import { createLogger } from '../../utils/logger';
+import { normalizeRetryAfterSeconds } from '../middleware/tooManyRequests';
 import { runWithTraceContext } from '../../services/traceContext';
 import { getConfig } from '../../config';
 import {
@@ -318,9 +319,13 @@ export function attachTaskStream(deps: TaskStreamDeps): () => void {
     const clientIp = getClientIp(req, trustProxy);
     if (!trackConnection(clientIp)) {
       logger.warn({ clientIp }, 'connection rate limit exceeded');
+      // Upgrade responses bypass Express middleware, so attach the header by
+      // hand using the same normaliser the HTTP limiters use.
+      const retryAfter = normalizeRetryAfterSeconds(5);
       socket.write(
         'HTTP/1.1 429 Too Many Requests\r\n' +
         'Content-Type: text/plain\r\n' +
+        `Retry-After: ${retryAfter}\r\n` +
         'Connection: close\r\n\r\n' +
         'Too many concurrent WebSocket connections'
       );

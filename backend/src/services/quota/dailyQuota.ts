@@ -119,10 +119,20 @@ export function assertDailyTaskQuota(
     'daily task quota exceeded',
   );
 
-  const windowHours = Math.round((options.windowMs ?? QUOTA_WINDOW_MS) / (60 * 60 * 1000));
+  const windowMs = options.windowMs ?? QUOTA_WINDOW_MS;
+  const windowHours = Math.round(windowMs / (60 * 60 * 1000));
+  const now = (options.now ?? (() => Date.now()))();
+  const d = new Date(now);
+  const nextMidnight = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
   throw new RateLimitError(
     `Daily task limit reached (max ${check.limit} per ${windowHours} hours)`,
-    { limit: check.limit, window: `${windowHours}h` },
+    {
+      limit: check.limit,
+      window: `${windowHours}h`,
+      // Hand the error handler a real backoff instead of leaving 429 clients
+      // to guess when the daily budget frees up.
+      retryAfterSeconds: Math.max(1, Math.ceil((nextMidnight - now) / 1000)),
+    },
     options.correlationId,
   );
 }
