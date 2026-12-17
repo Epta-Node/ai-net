@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
+import { Search } from 'lucide-react'
 import { useAgentRegistry } from '../hooks/useAgentRegistry'
 import { AgentTable } from '../components/agents/AgentTable'
 import { AgentFilterBar } from '../components/agents/AgentFilterBar'
@@ -8,6 +9,7 @@ import { AgentFilters } from '../components/agents/AgentFilters'
 import { AgentCard } from '../components/agents/AgentCard'
 import { AgentDetailModal } from '../components/agents/AgentDetailModal'
 import { AgentsPageSkeleton } from '../components/ui/skeleton'
+import { EmptyState } from '../components/common/EmptyState'
 import type { AgentRecord } from '../types/api'
 import {
   allCapabilities,
@@ -121,24 +123,17 @@ function AgentsPage() {
           />
 
           {visibleAgents.length === 0 ? (
-            <div
+            <EmptyState
+              icon={<Search size={48} />}
+              title={filters.query ? `No agents match '${filters.query}'` : t('page.agents.empty', 'No agents match your criteria')}
+              description={filters.query ? t('page.agents.emptyDescription', 'Try adjusting your search or filters') : undefined}
+              primaryAction={{
+                label: t('common.clearFilters', 'Clear filters'),
+                onClick: resetFilters,
+              }}
+              variant="card"
               data-testid="agents-empty"
-              className="my-8 rounded-2xl border border-[var(--border-subtle,#262626)] bg-[var(--surface-sunken,#141414)] p-12 text-center"
-            >
-              <p className="text-base text-gray-300">
-                {filters.query
-                  ? `No agents match '${filters.query}'`
-                  : t('page.agents.empty', 'No agents match your criteria')}
-              </p>
-              <button
-                type="button"
-                data-testid="clear-filters-btn"
-                onClick={resetFilters}
-                className="mt-4 rounded-xl bg-[var(--primary,#9333ea)] px-4 py-2 text-sm font-medium text-white hover:opacity-90 transition-opacity"
-              >
-                Clear filters
-              </button>
-            </div>
+            />
           ) : (
             <>
               <div data-testid="agents-grid" className="my-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
