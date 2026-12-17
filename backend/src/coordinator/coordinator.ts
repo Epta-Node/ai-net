@@ -17,6 +17,7 @@ import { createLogger } from '../utils/logger';
 import { tracingService } from '../services/tracing';
 import type { Job } from '../queue/jobStore';
 import { selectFallbackAgent } from './dispatch';
+import { topoSort } from './topoSort';
 import {
   BudgetExhaustedError,
   assertDailyCostBudgetAvailable,
@@ -311,6 +312,9 @@ export class Coordinator {
     onProgress?: (percentage: number) => void,
     signal?: AbortSignal
   ): Promise<void> {
+    const nodesById = new Map(dag.map(node => [node.nodeId, node]));
+    const orderedDag = topoSort(dag).map(nodeId => nodesById.get(nodeId)!);
+
     // Register an AbortController so DELETE /api/tasks/:id can abort this run.
     // We create our own controller and link it to any externally supplied signal
     // so the caller can also abort by aborting an upstream controller.
@@ -327,12 +331,12 @@ export class Coordinator {
       // (context already set) or the background job worker (no context).
       const existing = currentTraceId();
       if (existing) {
-        await this.executeDAGInContext(taskId, dag, onProgress, controller.signal);
+        await this.executeDAGInContext(taskId, orderedDag, onProgress, controller.signal);
         return;
       }
       const child = childSpanContext();
       const context = child ?? { traceId: this.correlationId || randomUUID(), spanId: randomUUID(), taskId };
-      await runWithTraceContext(context, () => this.executeDAGInContext(taskId, dag, onProgress, controller.signal));
+      await runWithTraceContext(context, () => this.executeDAGInContext(taskId, orderedDag, onProgress, controller.signal));
     } finally {
       unregisterTaskController(taskId);
     }

@@ -28,6 +28,8 @@ jest.mock("./taskStore", () => ({
   updateTask: jest.fn(),
   updateNode: jest.fn(),
   getEventHistory: jest.fn().mockReturnValue([]),
+  registerTaskController: jest.fn(),
+  unregisterTaskController: jest.fn(),
 }));
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
