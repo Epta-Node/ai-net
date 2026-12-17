@@ -1,3 +1,4 @@
+import { getErrorMessage } from '../utils/apiErrors';
 import { useState, useEffect, useRef, useCallback } from 'react'
 
 const HORIZON_URL = 'https://horizon-testnet.stellar.org'
@@ -266,7 +267,7 @@ export function useTransactionHistory(publicKey: string | null): TransactionHist
       isFirstLoad.current = false
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : 'Failed to fetch transactions'
+        getErrorMessage(err, 'Failed to fetch transactions')
       setError(message)
     } finally {
       setLoading(false)

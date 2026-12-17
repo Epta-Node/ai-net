@@ -1,3 +1,4 @@
+import { describeApiError, getErrorMessage } from '../../utils/apiErrors';
 import React from 'react';
 import { RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -33,11 +34,13 @@ export const DashboardPanel: React.FC<DashboardPanelProps> = ({
       </div>
     );
   if (error) {
-    const message = error instanceof Error ? error.message : error;
+    const message = typeof error === 'string' ? error : getErrorMessage(error, '');
+    // A non-retryable failure (quota, permissions, ...) would just fail again.
+    const canRetry = onRetry && (typeof error === 'string' || describeApiError(error).retryable);
     return (
       <div className={styles.panel} role="alert">
         <p className={styles.error}>{message || t('page.dashboard.unknownError')}</p>
-        {onRetry && (
+        {canRetry && (
           <button type="button" className={styles.retry} onClick={onRetry}>
             <RefreshCw size={14} />
             {t('common.retry')}

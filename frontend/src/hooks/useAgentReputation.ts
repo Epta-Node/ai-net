@@ -1,3 +1,4 @@
+import { getErrorMessage } from '../utils/apiErrors';
 import { useState, useEffect } from 'react';
 import { getAgentReputation } from '../services/api';
 import type { AgentReputation } from '../types/agent';
@@ -21,7 +22,7 @@ export function useAgentReputation(agentId: string) {
         }
       } catch (err) {
         if (mounted) {
-          setError(err instanceof Error ? err.message : 'Failed to fetch reputation data');
+          setError(getErrorMessage(err, 'Failed to fetch reputation data'));
         }
       } finally {
         if (mounted) {
