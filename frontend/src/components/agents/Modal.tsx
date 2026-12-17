@@ -8,14 +8,15 @@ interface ModalProps {
   onClose: () => void
   title: string
   children: ReactNode
+  closeOnBackdrop?: boolean
   'data-testid'?: string
 }
 
 /**
- * Small shared dialog shell used by AgentDetailModal. Traps Tab focus, closes
- * on Escape/backdrop, and restores focus to the invoking element on close.
+ * Accessible dialog with focus trap, Escape close, optional backdrop click close,
+ * and aria-modal labelling. Restores focus to the invoking element on close.
  */
-export function Modal({ open, onClose, title, children, 'data-testid': dataTestId }: ModalProps) {
+export function Modal({ open, onClose, title, children, closeOnBackdrop = true, 'data-testid': dataTestId }: ModalProps) {
   const { t } = useTranslation()
   const dialogRef = useFocusTrap<HTMLDivElement>(open)
 
@@ -34,7 +35,7 @@ export function Modal({ open, onClose, title, children, 'data-testid': dataTestI
     <div
       data-testid={dataTestId ? `${dataTestId}-backdrop` : undefined}
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose()
+        if (event.target === event.currentTarget && closeOnBackdrop) onClose()
       }}
       style={{
         position: 'fixed',

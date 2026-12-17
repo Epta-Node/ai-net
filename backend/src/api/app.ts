@@ -49,7 +49,8 @@ import {
   authedLimiter,
   adminLimiter,
 } from './middleware/rateLimit';
-import { adminAuthMiddleware } from './middleware/auth';
+import { adminAuthMiddleware, optionalAuthMiddleware, resolveAdminApiKey } from './middleware/auth';
+import { getAuthService } from '../services/auth';
 import { createCorsMiddleware } from './middleware/cors';
 import { compressionMiddleware } from './middleware/compression';
 import { errorHandler } from './middleware/errorHandler';
@@ -357,6 +358,57 @@ export function createApp(opts: AppOptions = {}): {
     createAgentWatchdogRouter({ tick: () => watchdog.tick() })
   );
 
+  // Gate API docs behind admin auth in production/prod-like environments
+  const timingSafeEquals = (a: string, b: string) => {
+    if (a.length !== b.length) return false;
+    let diff = 0;
+    for (let i = 0; i < a.length; i++) {
+      diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+    }
+    return diff === 0;
+  };
+
+  function docsGateMiddleware(req: Request, res: Response, next: NextFunction) {
+    if (config.NODE_ENV === 'development') {
+      return next();
+    }
+
+    // In production, require admin auth. Try JWT first, then admin API key.
+    const auth = req.headers['authorization'] ?? '';
+    const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+    const adminKey = req.headers['x-admin-api-key'];
+
+    let isAuthorized = false;
+
+    if (token) {
+      try {
+        const payload = getAuthService().verifyAccessToken(token);
+        if (payload?.role === 'admin') {
+          isAuthorized = true;
+        }
+      } catch {
+        // Token validation failed, check admin key
+      }
+    }
+
+    if (!isAuthorized && adminKey) {
+      const expected = resolveAdminApiKey();
+      if (expected) {
+        const presented = Array.isArray(adminKey) ? adminKey[0] : adminKey;
+        isAuthorized = timingSafeEquals(presented?.trim() ?? '', expected);
+      }
+    }
+
+    if (!isAuthorized) {
+      res.status(404).json({
+        error: { code: 'NOT_FOUND', message: 'Not found' },
+      });
+      return;
+    }
+
+    next();
+  }
+
   /**
    * @openapi
    * /openapi.json:
@@ -365,10 +417,11 @@ export function createApp(opts: AppOptions = {}): {
    *     operationId: getOpenapiJson
    *     description: >
    *       Serves the same OpenAPI 3.1.0 document that backs /api-docs, in
-   *       JSON form, for codegen and client tooling. Public: the spec is not
-   *       operational data, so it opts out of the spec-wide WalletAuth default.
+   *       JSON form, for codegen and client tooling. Served only in development
+   *       or when authenticated with an admin token.
    *     tags: [System]
-   *     security: []
+   *     security:
+   *       - AdminAuth: []
    *     responses:
    *       200:
    *         description: OpenAPI 3.1.0 specification
@@ -377,7 +430,7 @@ export function createApp(opts: AppOptions = {}): {
    *             schema:
    *               type: object
    */
-  app.get('/openapi.json', (_req: Request, res: Response) => {
+  app.get('/openapi.json', docsGateMiddleware, (_req: Request, res: Response) => {
     res.json(getOpenapiJson());
   });
 
@@ -389,9 +442,11 @@ export function createApp(opts: AppOptions = {}): {
    *     operationId: getOpenapiYaml
    *     description: >
    *       The OpenAPI 3.1.0 document in YAML form. Semantically equivalent to
-   *       `GET /openapi.json`. Public: opts out of the spec-wide WalletAuth default.
+   *       `GET /openapi.json`. Served only in development or when authenticated
+   *       with an admin token.
    *     tags: [System]
-   *     security: []
+   *     security:
+   *       - AdminAuth: []
    *     responses:
    *       200:
    *         description: OpenAPI 3.1.0 specification (YAML)
@@ -400,11 +455,11 @@ export function createApp(opts: AppOptions = {}): {
    *             schema:
    *               type: string
    */
-  app.get('/openapi.yaml', (_req: Request, res: Response) => {
+  app.get('/openapi.yaml', docsGateMiddleware, (_req: Request, res: Response) => {
     res.type('text/yaml').send(getOpenapiYaml());
   });
 
-  app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(getOpenapiJson(), swaggerUiOptions));
+  app.use('/api-docs', docsGateMiddleware, swaggerUi.serve, swaggerUi.setup(getOpenapiJson(), swaggerUiOptions));
 
   // ── Task routes ────────────────────────────────────────────────────────────
   // Authenticated task creation uses the tighter authed limiter.
