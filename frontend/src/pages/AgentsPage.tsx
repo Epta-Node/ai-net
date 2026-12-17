@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import { Search } from 'lucide-react'
-import { useAgentRegistry } from '../hooks/useAgentRegistry'
+import { useAgentRegistry, isAgentsKey } from '../hooks/useAgentRegistry'
 import { AgentTable } from '../components/agents/AgentTable'
 import { AgentFilterBar } from '../components/agents/AgentFilterBar'
 import { AgentFilters } from '../components/agents/AgentFilters'
@@ -21,6 +21,7 @@ import {
   type SortKey,
 } from '../utils/agentRegistry'
 import styles from './AgentsPage.module.css'
+import { LastUpdated } from '../components/offline/LastUpdated'
 
 function AgentsPage() {
   const { t } = useTranslation()
@@ -87,6 +88,7 @@ function AgentsPage() {
                   agents.length === 1 ? '' : 's'
                 }`}
           </p>
+          <LastUpdated match={isAgentsKey} />
         </div>
       </div>
 

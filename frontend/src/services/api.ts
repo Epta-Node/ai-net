@@ -8,6 +8,7 @@ import {
 import { progressStart, progressDone, progressError } from '../context/RouteProgressContext';
 import { readWalletSession } from './walletSession';
 import { getTraceparent } from './tracing';
+import { isCacheablePath, readCache, writeCache, markServedFromCache } from './offlineCache';
 
 export class ApiError extends Error {
   statusCode: number;
@@ -115,9 +116,49 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
 }
 
+function isOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
+/**
+ * GET with the IndexedDB offline cache (#1023), for the read endpoints listed
+ * in offlineCache.ts.
+ *
+ * Online, the network answers and the cache is refreshed. Offline (or when the
+ * request fails at the network level) the last cached copy is returned and
+ * listeners are told it came from the cache, so the UI can show how stale it
+ * is. HTTP errors (4xx/5xx) are never masked by cached data.
+ */
+async function getWithOfflineCache<T>(path: string, init?: Omit<RequestInit, 'method'>): Promise<T> {
+  if (isOffline()) {
+    const hit = await readCache<T>(path);
+    if (hit) {
+      markServedFromCache(hit);
+      return hit.data;
+    }
+  }
+  try {
+    const data = await request<T>(path, { ...init, method: 'GET' });
+    void writeCache(path, data);
+    return data;
+  } catch (err) {
+    const aborted = err instanceof DOMException && err.name === 'AbortError';
+    if (!(err instanceof ApiError) && !aborted) {
+      const hit = await readCache<T>(path);
+      if (hit) {
+        markServedFromCache(hit);
+        return hit.data;
+      }
+    }
+    throw err;
+  }
+}
+
 export const apiClient = {
   get: <T>(path: string, init?: Omit<RequestInit, 'method'>) =>
-    request<T>(path, { ...init, method: 'GET' }),
+    isCacheablePath(path)
+      ? getWithOfflineCache<T>(path, init)
+      : request<T>(path, { ...init, method: 'GET' }),
     
   post: <T>(path: string, body?: unknown, init?: Omit<RequestInit, 'method' | 'body'>) =>
     request<T>(path, {

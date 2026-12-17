@@ -21,6 +21,7 @@ import {
   type WalletTransferValues,
 } from "../../schemas/wallet";
 import styles from "./SendXLMForm.module.css";
+import { useOnlineStatus, OFFLINE_UNAVAILABLE_KEY } from "../../hooks/useOnlineStatus";
 
 const HORIZON_URL = "https://horizon-testnet.stellar.org";
 const TRANSACTION_FEE_XLM = (Number(BASE_FEE) / 10_000_000).toFixed(7);
@@ -33,6 +34,7 @@ interface ConfirmationData {
 
 export function SendXLMForm() {
   const { t } = useTranslation();
+  const online = useOnlineStatus();
   const { publicKey, keypair, connected, connectionMethod } = useWallet();
   const { balance } = useWalletBalance(publicKey);
   const { showToast } = useToast();
@@ -301,6 +303,13 @@ export function SendXLMForm() {
           type="submit"
           className={styles.sendButton}
           disabled={submitting || Boolean(successTx)}
+          // Offline (#1023): aria-disabled keeps the tooltip reachable, and the
+          // click (also fired by implicit Enter submission) is cancelled.
+          aria-disabled={!online || undefined}
+          title={!online ? t(OFFLINE_UNAVAILABLE_KEY) : undefined}
+          onClick={(e) => {
+            if (!online) e.preventDefault();
+          }}
         >
           {submitting ? t("wallet.send.sending") : t("wallet.send.send")}
         </button>

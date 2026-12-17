@@ -499,5 +499,11 @@
   "export.error.forbidden": "No eres el propietario de esta tarea",
   "export.error.network": "Error de red: no se pudo descargar el informe. Revisa tu conexión e inténtalo de nuevo.",
   "export.error.notFound": "Tarea no encontrada",
-  "export.error.generic": "No se pudo descargar el informe."
+  "export.error.generic": "No se pudo descargar el informe.",
+  "offline.banner": "Estás sin conexión. Se muestran datos en caché en modo de solo lectura.",
+  "offline.dismiss": "Cerrar aviso de sin conexión",
+  "offline.notAvailable": "No disponible sin conexión",
+  "offline.lastUpdatedJustNow": "Actualizado hace un momento",
+  "offline.lastUpdated_one": "Actualizado hace {{count}} minuto",
+  "offline.lastUpdated_other": "Actualizado hace {{count}} minutos"
 }

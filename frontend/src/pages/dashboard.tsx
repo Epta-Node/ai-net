@@ -3,7 +3,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate } from 'react-router-dom';
 import { useWallet } from '../hooks/useWallet';
-import { useNetworkStats } from '../hooks/useNetworkStats';
+import { useNetworkStats, isNetworkStatsKey } from '../hooks/useNetworkStats';
 import { DashboardLayout } from '../components/dashboard/DashboardLayout';
 import { KpiCard } from '../components/dashboard/KpiCard';
 import { NetworkHealthBadge } from '../components/dashboard/NetworkHealthBadge';
@@ -19,6 +19,7 @@ import {
 } from '../components/common/Skeleton';
 import styles from './dashboard.module.css';
 import type { TimePoint, NetworkStats } from '../types/api';
+import { LastUpdated } from '../components/offline/LastUpdated';
 
 // Extract y-values from a TimePoint[] series.
 const toSeries = (points: TimePoint[] | undefined): number[] => {
@@ -107,6 +108,7 @@ export const DashboardPage: React.FC = () => {
 
   return (
     <DashboardLayout className="fade-in">
+      <LastUpdated match={isNetworkStatsKey} />
       <DashboardPanel
         loading={loading}
         error={error}

@@ -2,6 +2,7 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { motion } from 'framer-motion'
 import { NAV_GROUPS, isNavItemActive } from './navigation'
+import { useOnlineStatus, OFFLINE_UNAVAILABLE_KEY } from '../../hooks/useOnlineStatus'
 import './Sidebar.css'
 
 interface SidebarProps {
@@ -12,11 +13,12 @@ interface SidebarProps {
 
 const Sidebar: React.FC<SidebarProps> = ({ collapsed, currentPath, onNavigate }) => {
   const { t } = useTranslation()
+  const online = useOnlineStatus()
 
-  const handleKeyDown = (e: React.KeyboardEvent, path: string) => {
+  const handleKeyDown = (e: React.KeyboardEvent, path: string, blocked: boolean) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
-      onNavigate(path)
+      if (!blocked) onNavigate(path)
     }
   }
 
@@ -44,14 +46,19 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, currentPath, onNavigate })
                 const isActive = isNavItemActive(currentPath, item.path)
                 const label = t(item.labelKey)
                 const Icon = item.icon
+                // aria-disabled (not `disabled`) keeps the item focusable so the
+                // "Not available offline" tooltip reaches keyboard users too.
+                const blocked = !!item.offlineDisabled && !online
                 return (
                   <li key={item.path}>
                     <button
                       className={`nav-item ${isActive ? 'active' : ''}`}
-                      onClick={() => onNavigate(item.path)}
-                      onKeyDown={(e) => handleKeyDown(e, item.path)}
+                      onClick={() => !blocked && onNavigate(item.path)}
+                      onKeyDown={(e) => handleKeyDown(e, item.path, blocked)}
                       aria-current={isActive ? 'page' : undefined}
-                      title={collapsed ? label : undefined}
+                      aria-disabled={blocked || undefined}
+                      title={blocked ? t(OFFLINE_UNAVAILABLE_KEY) : collapsed ? label : undefined}
+                      style={blocked ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
                     >
                       {/*
                         `layoutId` makes the active pill slide between items

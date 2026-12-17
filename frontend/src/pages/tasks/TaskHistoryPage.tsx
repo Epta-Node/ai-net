@@ -12,6 +12,10 @@ import { TaskTimeline } from '../../components/tasks/TaskTimeline';
 import { TaskComparison } from '../../components/tasks/TaskComparison';
 import { Skeleton, SkeletonCard, SkeletonTable } from '../../components/common/Skeleton';
 import styles from './TaskHistoryPage.module.css';
+import { LastUpdated } from '../../components/offline/LastUpdated';
+
+/** Offline-cache keys of the wallet task list (#1023). */
+const isTaskListKey = (key: string) => /^\/api\/wallets\/[^/]+\/tasks(\?|$)/.test(key);
 
 /**
  * Context-aware skeleton that mirrors the task history page layout so there is
@@ -141,6 +145,7 @@ const TaskHistoryPage: React.FC = () => {
                     allTasks.length === 1 ? '' : 's'
                   }`}
             </p>
+            <LastUpdated match={isTaskListKey} />
           </div>
         </div>
 

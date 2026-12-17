@@ -499,5 +499,11 @@
   "export.error.forbidden": "You do not own this task",
   "export.error.network": "Network error: could not download the report. Check your connection and try again.",
   "export.error.notFound": "Task not found",
-  "export.error.generic": "Could not download the report."
+  "export.error.generic": "Could not download the report.",
+  "offline.banner": "You're offline. Showing cached data in read-only mode.",
+  "offline.dismiss": "Dismiss offline notice",
+  "offline.notAvailable": "Not available offline",
+  "offline.lastUpdatedJustNow": "Last updated just now",
+  "offline.lastUpdated_one": "Last updated {{count}} minute ago",
+  "offline.lastUpdated_other": "Last updated {{count}} minutes ago"
 }

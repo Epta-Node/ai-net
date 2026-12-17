@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { getAgentsPage } from '../services/api'
+import { getAgentsPage, type AgentPage } from '../services/api'
+import { CACHE_EVENT, readCache, type CacheEventDetail } from '../services/offlineCache'
 import type { AgentRecord } from '../types/api'
 import { normalizeAgent } from '../utils/agentRegistry'
 import { fuzzyMatch } from '../utils/fuzzy'
 
 const REFRESH_INTERVAL = 30_000
+
+/** Offline-cache key of the first registry page, as requested by getAgentsPage() (#1023). */
+export const AGENTS_FIRST_PAGE_CACHE_KEY = '/api/agents?limit=100'
+export const isAgentsKey = (key: string) => key.startsWith('/api/agents?')
 
 export type AgentSortOption = 'relevance' | 'price_asc' | 'price_desc' | 'reputation'
 
@@ -84,6 +89,31 @@ export function useAgentRegistry(options: UseAgentRegistryOptions = {}): AgentRe
       }
       isFirstLoad.current = false
       fetchingRef.current = false
+    }
+  }, [])
+
+  // Stale-while-revalidate for the first page (#1023): show the cached
+  // registry immediately, and adopt the copy the reconnect sync refreshes.
+  useEffect(() => {
+    let cancelled = false
+    void readCache<{ data: AgentPage }>(AGENTS_FIRST_PAGE_CACHE_KEY).then((hit) => {
+      if (cancelled || !hit || !isFirstLoad.current) return
+      setRawAgents(hit.data.data.items.map(normalizeAgent))
+      setNextCursor(hit.data.data.pagination.nextCursor)
+      setLoading(false)
+    })
+    const onCache = (event: Event) => {
+      const detail = (event as CustomEvent<CacheEventDetail<{ data: AgentPage }>>).detail
+      if (!detail || detail.fromCache || detail.key !== AGENTS_FIRST_PAGE_CACHE_KEY) return
+      if (currentCursor.current !== undefined || !mountedRef.current) return
+      setRawAgents(detail.data.data.items.map(normalizeAgent))
+      setNextCursor(detail.data.data.pagination.nextCursor)
+      setError(null)
+    }
+    window.addEventListener(CACHE_EVENT, onCache)
+    return () => {
+      cancelled = true
+      window.removeEventListener(CACHE_EVENT, onCache)
     }
   }, [])
 

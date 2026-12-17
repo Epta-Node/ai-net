@@ -521,5 +521,11 @@
   "export.error.forbidden": "你不是此任务的所有者",
   "export.error.network": "网络错误：无法下载报告。请检查网络连接后重试。",
   "export.error.notFound": "未找到任务",
-  "export.error.generic": "无法下载报告。"
+  "export.error.generic": "无法下载报告。",
+  "offline.banner": "你已离线。正在以只读模式显示缓存数据。",
+  "offline.dismiss": "关闭离线提示",
+  "offline.notAvailable": "离线时不可用",
+  "offline.lastUpdatedJustNow": "刚刚更新",
+  "offline.lastUpdated_one": "{{count}} 分钟前更新",
+  "offline.lastUpdated_other": "{{count}} 分钟前更新"
 }
