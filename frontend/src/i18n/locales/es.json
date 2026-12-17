@@ -477,5 +477,12 @@
   },
   "page.dashboard.emptyTitle": "Los datos del panel no están disponibles",
   "page.dashboard.emptyDescription": "Las estadísticas de la red aparecerán aquí cuando el servicio devuelva datos.",
-  "page.dashboard.unknownError": "Ocurrió un error inesperado en el panel."
+  "page.dashboard.unknownError": "Ocurrió un error inesperado en el panel.",
+  "wallet.connectWallet": "Conectar billetera",
+  "wallet.connectModal.title": "Conectar una billetera",
+  "wallet.connectModal.close": "Cerrar el diálogo de billetera",
+  "wallet.connectModal.notInstalled": "Freighter no está instalado. Mantiene tu clave secreta dentro de la extensión, así que esta aplicación nunca la ve.",
+  "wallet.connectModal.advanced": "Avanzado: importar clave secreta",
+  "wallet.connectModal.manualTestnetOnly": "La importación de clave secreta solo está disponible en testnet. Usa Freighter.",
+  "wallet.freighterMainnetBlocked": "Freighter está en Mainnet. Cambia Freighter a Testnet e inténtalo de nuevo."
 }

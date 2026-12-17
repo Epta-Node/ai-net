@@ -477,5 +477,12 @@
     "dashboard": {
       "totalCost": "LLM spend"
     }
-  }
+  },
+  "wallet.connectWallet": "Connect wallet",
+  "wallet.connectModal.title": "Connect a wallet",
+  "wallet.connectModal.close": "Close wallet dialog",
+  "wallet.connectModal.notInstalled": "Freighter is not installed. It keeps your secret key inside the extension, so this app never sees it.",
+  "wallet.connectModal.advanced": "Advanced: Import Secret Key",
+  "wallet.connectModal.manualTestnetOnly": "Secret key import is only available on testnet. Use Freighter instead.",
+  "wallet.freighterMainnetBlocked": "Freighter is set to Mainnet. Switch Freighter to Testnet and try again."
 }

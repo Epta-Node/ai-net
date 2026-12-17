@@ -499,5 +499,12 @@
       "xlmPaid": "XLM Paid Out",
       "uptime": "Uptime"
     }
-  }
+  },
+  "wallet.connectWallet": "连接钱包",
+  "wallet.connectModal.title": "连接钱包",
+  "wallet.connectModal.close": "关闭钱包对话框",
+  "wallet.connectModal.notInstalled": "未安装 Freighter。它会将你的私钥保存在扩展内，本应用永远不会接触到它。",
+  "wallet.connectModal.advanced": "高级：导入私钥",
+  "wallet.connectModal.manualTestnetOnly": "私钥导入仅在测试网可用。请改用 Freighter。",
+  "wallet.freighterMainnetBlocked": "Freighter 当前为主网。请将 Freighter 切换到测试网后重试。"
 }

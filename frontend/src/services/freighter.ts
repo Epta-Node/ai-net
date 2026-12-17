@@ -128,7 +128,12 @@ export async function connectWithFreighter(): Promise<string> {
   return address
 }
 
-export type WalletConnectionErrorCode = 'NOT_INSTALLED' | 'REJECTED' | 'NO_ADDRESS' | 'UNKNOWN'
+export type WalletConnectionErrorCode =
+  | 'NOT_INSTALLED'
+  | 'REJECTED'
+  | 'NO_ADDRESS'
+  | 'WRONG_NETWORK'
+  | 'UNKNOWN'
 
 /** A user- or extension-caused failure during wallet connection. */
 export class WalletConnectionError extends Error {
@@ -148,15 +153,18 @@ export class WalletConnectionError extends Error {
 
 export async function signTransactionWithFreighter(
   transactionXdr: string,
-  accountAddress: string
+  accountAddress?: string
 ): Promise<string> {
   const result = await freighterSignTransaction(transactionXdr, {
     networkPassphrase: NETWORK_PASSPHRASE,
-    address: accountAddress,
+    ...(accountAddress ? { address: accountAddress } : {}),
   })
 
   if (result.error) {
     throw new Error(result.error.message || 'Freighter transaction signing failed.')
+  }
+  if (!result.signedTxXdr) {
+    throw new Error('Freighter returned an empty signed transaction.')
   }
 
   return result.signedTxXdr

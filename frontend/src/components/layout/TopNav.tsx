@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useCallback, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useWallet, NETWORK_LABELS } from '../../context/WalletContext'
@@ -11,6 +11,7 @@ import useTheme from '../../hooks/useTheme'
 import { useWalletBalance } from '../../hooks/useWalletBalance'
 import { useAnimatedCounter } from '../../hooks/useAnimatedCounter'
 import { Sun, Moon, Monitor } from 'lucide-react'
+import { ConnectWalletModal } from '../wallet/ConnectWalletModal'
 
 interface TopNavProps {
   onMenuClick: () => void
@@ -44,6 +45,8 @@ const TopNav: React.FC<TopNavProps> = ({
   isDrawerOpen = false,
 }) => {
   const { publicKey, connected, connecting, ready, connectionMethod, network, networkMismatch, disconnect } = useWallet()
+  const [connectModalOpen, setConnectModalOpen] = useState(false)
+  const closeConnectModal = useCallback(() => setConnectModalOpen(false), [])
   const { t, i18n } = useTranslation()
   const location = useLocation()
   const { mode, setMode } = useTheme()
@@ -221,10 +224,23 @@ const TopNav: React.FC<TopNavProps> = ({
             </>
           )
         ) : (
-          <span className="wallet-chip disconnected" id="wallet-pubkey-display">
-            {connecting ? t('common.connecting') : t('wallet.notConnected')}
-          </span>
+          <>
+            <span className="wallet-chip disconnected" id="wallet-pubkey-display">
+              {connecting ? t('common.connecting') : t('wallet.notConnected')}
+            </span>
+            <button
+              type="button"
+              className="disconnect-btn"
+              id="btn-open-connect-wallet"
+              data-testid="open-connect-wallet"
+              onClick={() => setConnectModalOpen(true)}
+              disabled={connecting}
+            >
+              {t('wallet.connectWallet')}
+            </button>
+          </>
         )}
+        <ConnectWalletModal open={connectModalOpen} onClose={closeConnectModal} />
       </div>
     </header>
   )

@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Keypair, Networks, StrKey } from '@stellar/stellar-sdk'
 import i18n from 'i18next'
 import type { ToastType } from './ToastContext'
@@ -6,10 +6,10 @@ import {
   isFreighterAvailable as checkFreighterAvailable,
   isFreighterAuthorized,
   getFreighterNetwork,
-  connectWithFreighter as freighterConnect,
   expectedNetwork,
   WalletConnectionError,
 } from '../services/freighter'
+import { FreighterService, type FreighterNetwork } from '../services/freighterService'
 import {
   readWalletSession,
   writeWalletSession,
@@ -67,11 +67,15 @@ export interface WalletContextValue {
   /** True when connected to a network other than `expectedNetwork`. */
   networkMismatch: boolean
   connectionMethod: ConnectionMethod | null
+  /** Alias of {@link connectionMethod} (#1020). */
+  method: ConnectionMethod | null
   freighterAvailable: boolean
   /** Rejection/failure from the most recent connect attempt, cleared on success. */
   error: string | null
   connectFreighter: () => Promise<void>
   connectSecretKey: (secretKey: string) => Promise<void>
+  /** Alias of {@link connectSecretKey} (#1020): import a secret key manually. */
+  connectManual: (secretKey: string) => Promise<void>
   /** @deprecated Use {@link connectSecretKey}. Kept for existing call sites. */
   connect: (secretKey: string) => Promise<void>
   disconnect: () => void
@@ -120,6 +124,22 @@ function notifyWalletToast(key: string, type: ToastType, options?: Record<string
   window.dispatchEvent(new CustomEvent('app-toast', { detail: { message, type } }))
 }
 
+/** Map FreighterService's network name back to the SDK passphrase. */
+function networkFromFreighterName(name: FreighterNetwork): Networks | null {
+  switch (name) {
+    case 'TESTNET':
+      return Networks.TESTNET
+    case 'MAINNET':
+      return Networks.PUBLIC
+    case 'FUTURENET':
+      return Networks.FUTURENET
+    case 'STANDALONE':
+      return Networks.SANDBOX
+    default:
+      return null
+  }
+}
+
 /** `GABC…WXYZ`: enough of the address to recognise it in a toast. */
 function shortAddress(publicKey: string): string {
   return publicKey.length > 12 ? `${publicKey.slice(0, 4)}…${publicKey.slice(-4)}` : publicKey
@@ -147,6 +167,11 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // it never is after a refresh — hence the reconnect prompt.
   const ready = connected && (connectionMethod === 'freighter' || !!keypair)
   const networkMismatch = connected && !!network && network !== expected
+
+  // Read by connectSecretKey to detect a method switch without re-creating the
+  // callback on every session change.
+  const sessionRef = useRef(session)
+  sessionRef.current = session
 
   const clearAllState = useCallback(() => {
     setSession(null)
@@ -249,8 +274,21 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setConnecting(true)
     setError(null)
     try {
-      const address = await freighterConnect()
-      const liveNetwork = await getFreighterNetwork()
+      const address = await FreighterService.connect()
+      const freighterNetwork = await FreighterService.getNetwork()
+      // This build is testnet-first: accepting a Freighter wallet switched to
+      // Mainnet would sign real-funds transactions against a testnet UI, so the
+      // connection is aborted and nothing is stored (#1020).
+      if (freighterNetwork === 'MAINNET' && expected !== Networks.PUBLIC) {
+        throw new WalletConnectionError(
+          'WRONG_NETWORK',
+          i18n.t('wallet.freighterMainnetBlocked', {
+            defaultValue:
+              'Freighter is set to Mainnet. Switch Freighter to Testnet and try again.',
+          }),
+        )
+      }
+      const liveNetwork = networkFromFreighterName(freighterNetwork)
       setKeypair(null)
       setSession({ publicKey: address, method: 'freighter', network: liveNetwork })
       setFreighterAvailable(true)
@@ -276,7 +314,7 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     } finally {
       setConnecting(false)
     }
-  }, [])
+  }, [expected])
 
   const connectSecretKey = useCallback(
     async (secretKey: string) => {
@@ -289,6 +327,13 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setError(err.message)
         notifyWalletToast('wallet.toast.connectFailed', 'error', { reason: err.message })
         throw err
+      }
+
+      // Switching away from Freighter: drop its public key up front so a failed
+      // import cannot leave the UI showing the previous wallet (#1020).
+      if (sessionRef.current && sessionRef.current.method !== 'secret-key') {
+        setSession(null)
+        clearWalletSession()
       }
 
       setConnecting(true)
@@ -334,10 +379,12 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       expectedNetwork: expected,
       networkMismatch,
       connectionMethod,
+      method: connectionMethod,
       freighterAvailable,
       error,
       connectFreighter,
       connectSecretKey,
+      connectManual: connectSecretKey,
       connect: connectSecretKey,
       disconnect,
       hasCompletedWizard,

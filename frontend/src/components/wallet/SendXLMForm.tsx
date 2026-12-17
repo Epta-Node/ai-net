@@ -15,7 +15,7 @@ import {
 import { useWallet } from "../../context/WalletContext";
 import { useToast } from "../../context/ToastContext";
 import { useWalletBalance } from "../../hooks/useWalletBalance";
-import { signTransactionWithFreighter } from "../../services/freighter";
+import { FreighterService } from "../../services/freighterService";
 import {
   walletTransferSchemaWithBalance,
   type WalletTransferValues,
@@ -125,7 +125,9 @@ export function SendXLMForm() {
 
       let signedXdr: string;
       if (connectionMethod === "freighter") {
-        signedXdr = await signTransactionWithFreighter(
+        // The secret key stays inside Freighter: the extension signs and hands
+        // back the signed envelope. No local Keypair exists on this path (#1020).
+        signedXdr = await FreighterService.sign(
           transaction.toEnvelope().toXDR("base64"),
           publicKey!,
         );

@@ -19,12 +19,14 @@ export const useWallet = () => {
     expectedNetwork,
     networkMismatch,
     connectionMethod,
+    method,
     freighterAvailable,
     error,
     autoReconnectSettled,
     connect,
     connectFreighter,
     connectSecretKey,
+    connectManual,
     disconnect,
   } = useWalletContext();
 
@@ -39,12 +41,14 @@ export const useWallet = () => {
     expectedNetwork,
     networkMismatch,
     connectionMethod,
+    method,
     freighterAvailable,
     error,
     autoReconnectSettled,
     connect,
     connectFreighter,
     connectSecretKey,
+    connectManual,
     disconnect,
   };
 };
