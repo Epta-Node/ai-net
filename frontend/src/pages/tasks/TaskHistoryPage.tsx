@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { History, ArrowLeftRight, X } from 'lucide-react';
 import {
   useTaskHistory,
@@ -134,6 +134,10 @@ const TaskHistoryPage: React.FC = () => {
           <History size={22} className={styles.headerIcon} aria-hidden="true" />
           <div>
             <h1 className={styles.title}>Task History</h1>
+            {/* #1017: filterable, bulk-actionable table of the same tasks. */}
+            <Link to="/tasks" className={styles.subtitle}>
+              Table view with bulk actions →
+            </Link>
             <p className={styles.subtitle}>
               {loading
                 ? 'Loading…'
