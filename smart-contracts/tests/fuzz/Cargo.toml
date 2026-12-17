@@ -1,0 +1,27 @@
+[package]
+name = "fuzz-tests"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dev-dependencies]
+proptest = "1.4"
+soroban-sdk = { version = "=22.0.11", features = ["testutils"] }
+agent_registry = { path = "../../contracts/agent_registry" }
+agent-bidding = { path = "../../contracts/agent_bidding" }
+
+[[test]]
+name = "fuzz_registry"
+path = "src/fuzz_registry.rs"
+
+[[test]]
+name = "fuzz_payment"
+path = "src/fuzz_payment.rs"
+
+[[test]]
+name = "fuzz_reputation"
+path = "src/fuzz_reputation.rs"
+
+[[test]]
+name = "fuzz_staking"
+path = "src/fuzz_staking.rs"
