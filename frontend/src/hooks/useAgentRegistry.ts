@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { usePolling } from './usePolling'
 import { getAgentsPage } from '../services/api'
 import type { AgentRecord } from '../types/api'
 import { normalizeAgent } from '../utils/agentRegistry'
@@ -89,22 +90,28 @@ export function useAgentRegistry(options: UseAgentRegistryOptions = {}): AgentRe
 
   useEffect(() => {
     mountedRef.current = true
-    fetchAgents()
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
-    const interval = setInterval(fetchAgents, refreshInterval)
-    const handleFocus = () => fetchAgents()
+  const pollAgents = useCallback(() => {
+    void fetchAgents()
+  }, [fetchAgents])
+
+  const { refetchIfStale } = usePolling(pollAgents, refreshInterval)
+
+  useEffect(() => {
+    const handleFocus = () => refetchIfStale()
     if (typeof window !== 'undefined') {
       window.addEventListener('focus', handleFocus)
     }
-
     return () => {
-      mountedRef.current = false
-      clearInterval(interval)
       if (typeof window !== 'undefined') {
         window.removeEventListener('focus', handleFocus)
       }
     }
-  }, [fetchAgents, refreshInterval])
+  }, [refetchIfStale])
 
   const refetch = useCallback(() => {
     fetchAgents()
