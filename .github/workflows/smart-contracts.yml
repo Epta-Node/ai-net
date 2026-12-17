@@ -63,6 +63,7 @@ jobs:
           cargo build --locked -p dispute-resolution --target wasm32v1-none --release
           cargo build --locked -p upgrade-manager --target wasm32v1-none --release
           cargo build --locked -p reputation --target wasm32v1-none --release
+          cargo build --locked -p dispute --target wasm32v1-none --release
           ls -la target/wasm32v1-none/release/*.wasm
 
       - name: Generate checksums

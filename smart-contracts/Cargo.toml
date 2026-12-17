@@ -13,6 +13,7 @@ members = [
     "contracts/oracle_manager",
     "contracts/price_oracle",
     "contracts/reputation",
+    "contracts/dispute",
     "test-utils",
     "tests/integration",
     "tests/fuzz",
