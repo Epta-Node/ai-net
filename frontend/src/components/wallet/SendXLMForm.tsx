@@ -225,17 +225,10 @@ export function SendXLMForm() {
             placeholder="GABCD...1234"
             disabled={Boolean(successTx) || submitting}
             aria-invalid={Boolean(errors.destination)}
-            aria-describedby="destination-error"
+            aria-describedby={errors.destination ? "destination-error" : undefined}
             {...register("destination")}
           />
-          <p
-            id="destination-error"
-            className={styles.error}
-            role={errors.destination ? "alert" : undefined}
-            aria-live="polite"
-          >
-            {errors.destination?.message}
-          </p>
+          <FormError id="destination-error" message={errors.destination?.message} className={styles.error} />
         </div>
 
         <div className={styles.field}>
@@ -251,7 +244,7 @@ export function SendXLMForm() {
             placeholder="0.0"
             disabled={Boolean(successTx) || submitting}
             aria-invalid={Boolean(errors.amount)}
-            aria-describedby="amount-balance amount-error"
+            aria-describedby={errors.amount ? "amount-balance amount-error" : "amount-balance"}
             {...register("amount", { valueAsNumber: true })}
           />
           <p id="amount-balance" className={styles.helper}>
@@ -259,14 +252,7 @@ export function SendXLMForm() {
               balance: parseFloat(balance).toFixed(7),
             })}
           </p>
-          <p
-            id="amount-error"
-            className={styles.error}
-            role={errors.amount ? "alert" : undefined}
-            aria-live="polite"
-          >
-            {errors.amount?.message}
-          </p>
+          <FormError id="amount-error" message={errors.amount?.message} className={styles.error} />
         </div>
 
         <div className={styles.field}>
@@ -281,17 +267,10 @@ export function SendXLMForm() {
             maxLength={28}
             disabled={Boolean(successTx) || submitting}
             aria-invalid={Boolean(errors.memo)}
-            aria-describedby="memo-error"
+            aria-describedby={errors.memo ? "memo-error" : undefined}
             {...register("memo")}
           />
-          <p
-            id="memo-error"
-            className={styles.error}
-            role={errors.memo ? "alert" : undefined}
-            aria-live="polite"
-          >
-            {errors.memo?.message}
-          </p>
+          <FormError id="memo-error" message={errors.memo?.message} className={styles.error} />
         </div>
 
         <button

@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { truncateAddress } from '../common/TruncatedAddress';
 import React from 'react';
 import type { AgentRecord } from '../../types/api';
 import type { SortDir, SortKey } from '../../utils/agentRegistry';
@@ -25,8 +26,7 @@ const SKELETON_ROWS = 5;
 const PAGE_SIZES = [10, 25, 50];
 
 function truncateId(id: string): string {
-  if (id.length <= 14) return id;
-  return `${id.slice(0, 6)}…${id.slice(-4)}`;
+  return truncateAddress(id, 6, 4);
 }
 
 export function AgentTable({
