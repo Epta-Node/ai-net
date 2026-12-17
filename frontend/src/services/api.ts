@@ -130,9 +130,9 @@ export const apiClient = {
     request<T>(path, { ...init, method: 'DELETE' }),
 };
 
-export const getStats = async (): Promise<NetworkStats> => {
+export const getStats = async (signal?: AbortSignal): Promise<NetworkStats> => {
   // The stats router is mounted at /api/stats and defines its own /stats route.
-  return apiClient.get<NetworkStats>('/api/stats/stats');
+  return apiClient.get<NetworkStats>('/api/stats/stats', { signal });
 };
 
 /**
@@ -188,6 +188,6 @@ export const getAgents = async (): Promise<AgentRecord[]> => {
  * reputation hook and the AgentReputationTrend chart can render without
  * importing a non-existent symbol.
  */
-export const getAgentReputation = async (agentId: string): Promise<import('../types/agent').AgentReputation> => {
-  return apiClient.get<import('../types/agent').AgentReputation>(`/api/agents/${agentId}/reputation`);
+export const getAgentReputation = async (agentId: string, signal?: AbortSignal): Promise<import('../types/agent').AgentReputation> => {
+  return apiClient.get<import('../types/agent').AgentReputation>(`/api/agents/${agentId}/reputation`, { signal });
 };

@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { AnimatePresence } from 'framer-motion'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
+import { useLocalStorage } from '../../hooks/useLocalStorage'
 import { useWallet } from '../../context/WalletContext'
 import Sidebar from './Sidebar'
 import TopNav from './TopNav'
@@ -37,7 +38,10 @@ function sidebarStateKey(publicKey: string | null): string {
 
 function readSidebarState(publicKey: string | null): boolean {
   try {
-    return localStorage.getItem(sidebarStateKey(publicKey)) === 'true'
+    const raw = localStorage.getItem(sidebarStateKey(publicKey))
+    if (raw === null) return false
+    const parsed = JSON.parse(raw) as unknown
+    return typeof parsed === 'boolean' ? parsed : raw === 'true'
   } catch {
     // Private-mode browsers can throw on access; an expanded sidebar is the
     // safe default.
@@ -57,7 +61,10 @@ const AppShell: React.FC<AppShellProps> = ({ children }) => {
   const isMobile = useMediaQuery(MOBILE_BREAKPOINT_QUERY)
   const { publicKey } = useWallet()
   const [isDrawerOpen, setIsDrawerOpen] = useState(false)
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readSidebarState(publicKey))
+  const { value: sidebarCollapsed, setValue: setSidebarCollapsed } = useLocalStorage<boolean>(
+    sidebarStateKey(publicKey),
+    readSidebarState(publicKey)
+  )
   const location = useLocation()
   const navigate = useNavigate()
   const drawerRef = useRef<HTMLDivElement>(null)
@@ -76,14 +83,6 @@ const AppShell: React.FC<AppShellProps> = ({ children }) => {
       setIsDrawerOpen(false)
     }
   }, [isMobile])
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(sidebarStateKey(publicKey), String(sidebarCollapsed))
-    } catch {
-      // Persistence is a convenience; losing it must not break the shell.
-    }
-  }, [sidebarCollapsed, publicKey])
 
   useEffect(() => {
     setIsDrawerOpen(false)

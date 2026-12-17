@@ -1,7 +1,8 @@
 // src/hooks/useNetworkStats.ts
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect } from 'react';
 import { getStats } from '../services/api';
 import type { NetworkStats } from '../types/api';
+import { useFetch } from './useFetch';
 
 export type { NetworkStats };
 
@@ -9,33 +10,20 @@ export type { NetworkStats };
 export const NETWORK_STATS_REFRESH_MS = 30_000;
 
 export const useNetworkStats = () => {
-  const [data, setData] = useState<NetworkStats | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  const fetch = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await getStats();
-      setData(res);
-      setError(null);
-    } catch (e) {
-      setError(e as Error);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const { data, error, loading, refetch } = useFetch<NetworkStats>(
+    (signal) => getStats(signal),
+    []
+  );
 
   useEffect(() => {
-    fetch();
-    const onFocus = () => fetch();
+    const onFocus = () => refetch();
     window.addEventListener('focus', onFocus);
-    const interval = setInterval(() => void fetch(), NETWORK_STATS_REFRESH_MS);
+    const interval = setInterval(refetch, NETWORK_STATS_REFRESH_MS);
     return () => {
       window.removeEventListener('focus', onFocus);
       clearInterval(interval);
     };
-  }, [fetch]);
+  }, [refetch]);
 
-  return { data, loading, error, retry: fetch };
+  return { data, loading, error, retry: refetch };
 };

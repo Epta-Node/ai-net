@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
+import { usePolling } from './usePolling'
 
 const HORIZON_URL = 'https://horizon-testnet.stellar.org'
 const DEFAULT_POLL_INTERVAL = 5_000
@@ -153,34 +154,21 @@ export function useWalletBalance(
     }
   }, [publicKey])
 
-  // Polling setup with visibility and active task gating
-  useEffect(() => {
-    if (!publicKey) return
-
-    void fetchBalance()
-
-    const intervalId = setInterval(() => {
-      // Pause if tab is hidden
-      if (pauseWhenHidden && typeof document !== 'undefined' && document.visibilityState === 'hidden') {
-        return
-      }
-
-      // Pause if no tasks running (unless configured not to pause)
-      if (pauseWhenNoActiveTask && activeTaskCountRef.current === 0 && globalActiveTaskCount === 0) {
-        return
-      }
-
-      void fetchBalance()
-    }, pollIntervalMs)
-
-    // Resume immediately when tab becomes visible
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        void fetchBalance()
-      }
+  // Polling with visibility and active task gating (usePolling pauses on hidden
+  // tabs and resumes with an immediate tick).
+  const pollBalance = useCallback(() => {
+    if (pauseWhenNoActiveTask && activeTaskCountRef.current === 0 && globalActiveTaskCount === 0) {
+      return
     }
+    void fetchBalance()
+  }, [fetchBalance, pauseWhenNoActiveTask])
 
-    // Resume immediately when task starts
+  usePolling(pollBalance, pollIntervalMs, {
+    enabled: Boolean(publicKey),
+    pauseOnHidden: pauseWhenHidden,
+  })
+
+  useEffect(() => {
     const handleTaskStarted = () => {
       activeTaskCountRef.current = globalActiveTaskCount
       void fetchBalance()
@@ -191,25 +179,18 @@ export function useWalletBalance(
       void fetchBalance()
     }
 
-    if (typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', handleVisibilityChange)
-    }
     if (typeof window !== 'undefined') {
       window.addEventListener('ai-net:task-started', handleTaskStarted)
       window.addEventListener('ai-net:task-completed', handleTaskCompleted)
     }
 
     return () => {
-      clearInterval(intervalId)
-      if (typeof document !== 'undefined') {
-        document.removeEventListener('visibilitychange', handleVisibilityChange)
-      }
       if (typeof window !== 'undefined') {
         window.removeEventListener('ai-net:task-started', handleTaskStarted)
         window.removeEventListener('ai-net:task-completed', handleTaskCompleted)
       }
     }
-  }, [publicKey, fetchBalance, pollIntervalMs, pauseWhenHidden, pauseWhenNoActiveTask])
+  }, [fetchBalance])
 
   const refresh = useCallback(() => {
     void fetchBalance()
