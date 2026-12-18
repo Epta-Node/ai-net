@@ -1,8 +1,7 @@
 //! Tests that the agent registry emits lifecycle events.
 
 use agent_registry::{
-    AgentRecord, AgentRegistryContract, AgentRegistryContractClient,
-    DEFAULT_MIN_BOND_STROOPS,
+    AgentRecord, AgentRegistryContract, AgentRegistryContractClient, DEFAULT_MIN_BOND_STROOPS,
 };
 use soroban_sdk::{
     testutils::{Address as _, Events},

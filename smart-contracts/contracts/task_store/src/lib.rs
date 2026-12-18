@@ -1004,11 +1004,7 @@ impl TaskStoreContract {
             let lifecycle_key = DataKey::LifecycleTask(task_id.clone());
 
             let expired_at: Option<u64> =
-                if let Some(meta) = env
-                    .storage()
-                    .persistent()
-                    .get::<_, TaskMetadata>(&dag_key)
-                {
+                if let Some(meta) = env.storage().persistent().get::<_, TaskMetadata>(&dag_key) {
                     if now >= meta.expires_at {
                         Some(meta.expires_at)
                     } else {
@@ -1117,11 +1113,7 @@ impl TaskStoreContract {
         // ── DAG-based task path ────────────────────────────────────────────
 
         let dag_key = DataKey::Task(task_id.clone());
-        if let Some(mut meta) = env
-            .storage()
-            .persistent()
-            .get::<_, TaskMetadata>(&dag_key)
-        {
+        if let Some(mut meta) = env.storage().persistent().get::<_, TaskMetadata>(&dag_key) {
             // Authorization: creator (tracked in TaskCreator) or coordinator.
             let creator: Option<Address> = env
                 .storage()
@@ -1139,8 +1131,7 @@ impl TaskStoreContract {
                 return Err(Error::Expired);
             }
 
-            let additional_secs =
-                u64::from(extension_days).saturating_mul(SECONDS_PER_DAY);
+            let additional_secs = u64::from(extension_days).saturating_mul(SECONDS_PER_DAY);
             let new_expires_at = meta
                 .expires_at
                 .saturating_add(additional_secs)
@@ -1199,8 +1190,7 @@ impl TaskStoreContract {
                 return Err(Error::Expired);
             }
 
-            let additional_secs =
-                u64::from(extension_days).saturating_mul(SECONDS_PER_DAY);
+            let additional_secs = u64::from(extension_days).saturating_mul(SECONDS_PER_DAY);
             let new_expires_at = current_expires_at
                 .saturating_add(additional_secs)
                 .min(now.saturating_add(max_seconds));

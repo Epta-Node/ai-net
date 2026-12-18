@@ -79,7 +79,7 @@ fn verify_agent_eligibility(env: &Env, agent_id: &Symbol) -> Result<(), Error> {
         None => return Ok(()),
     };
 
-    use soroban_sdk::{vec, InvokeError, IntoVal, Val};
+    use soroban_sdk::{vec, IntoVal, InvokeError, Val};
     let fn_name = Symbol::new(env, "verify_agent_eligible");
     let args = vec![env, agent_id.into_val(env)];
 
@@ -88,13 +88,15 @@ fn verify_agent_eligibility(env: &Env, agent_id: &Symbol) -> Result<(), Error> {
 
     match res {
         Ok(Ok(_)) => Ok(()),
-        Err(Ok(InvokeError::Contract(code))) | Err(Err(InvokeError::Contract(code))) => match code {
-            1 => Err(Error::AgentNotFound),
-            5 => Err(Error::AgentFrozen),
-            10 => Err(Error::InsufficientBond),
-            39 => Err(Error::AgentDeregistered),
-            _ => Err(Error::AgentNotEligible),
-        },
+        Err(Ok(InvokeError::Contract(code))) | Err(Err(InvokeError::Contract(code))) => {
+            match code {
+                1 => Err(Error::AgentNotFound),
+                5 => Err(Error::AgentFrozen),
+                10 => Err(Error::InsufficientBond),
+                39 => Err(Error::AgentDeregistered),
+                _ => Err(Error::AgentNotEligible),
+            }
+        }
         _ => Err(Error::AgentNotEligible),
     }
 }
@@ -331,11 +333,7 @@ impl AgentMarketplaceContract {
         }
 
         let dedup_key = DataKey::AgentCapabilityListing(agent_id.clone(), capability.clone());
-        if let Some(existing_id) = env
-            .storage()
-            .persistent()
-            .get::<_, Symbol>(&dedup_key)
-        {
+        if let Some(existing_id) = env.storage().persistent().get::<_, Symbol>(&dedup_key) {
             if let Some(existing) = env
                 .storage()
                 .persistent()

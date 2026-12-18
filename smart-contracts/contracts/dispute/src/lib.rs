@@ -31,6 +31,7 @@
 //! does not block the clawback.
 
 mod errors;
+pub mod storage_keys;
 mod types;
 
 #[cfg(test)]

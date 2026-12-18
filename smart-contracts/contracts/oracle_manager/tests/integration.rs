@@ -1,8 +1,6 @@
 //! Integration tests for oracle_manager with mock oracle (#949).
 
-use oracle_manager::{
-    Error, OracleManagerContract, OracleManagerContractClient, PriceSource,
-};
+use oracle_manager::{Error, OracleManagerContract, OracleManagerContractClient, PriceSource};
 use soroban_sdk::{
     contract, contracterror, contractimpl, contracttype,
     testutils::{Address as _, Ledger as _},
@@ -86,7 +84,10 @@ fn test_integration_full_flow() {
     let pair = Symbol::new(&env, "XLM_USD");
 
     // 1. Verify initially no price available
-    assert_eq!(contract_err(mgr.try_resolve_price(&pair)), Error::NoPriceAvailable);
+    assert_eq!(
+        contract_err(mgr.try_resolve_price(&pair)),
+        Error::NoPriceAvailable
+    );
 
     // 2. Register oracle
     let feed_id = env.register(MockOracle, ());
@@ -126,7 +127,10 @@ fn test_integration_stale_price_detection() {
     feed.set_feed(&pair, &Feed::Fail(5));
 
     // No fallback -> PriceStale error
-    assert_eq!(contract_err(mgr.try_resolve_price(&pair)), Error::PriceStale);
+    assert_eq!(
+        contract_err(mgr.try_resolve_price(&pair)),
+        Error::PriceStale
+    );
 
     // With fallback -> safely fallback
     mgr.set_fallback_price(&pair, &80);
@@ -156,7 +160,10 @@ fn test_integration_oracle_removal() {
     // Remove oracle
     mgr.set_oracle(&None);
     assert_eq!(mgr.get_oracle(), None);
-    assert_eq!(contract_err(mgr.try_resolve_price(&pair)), Error::NoPriceAvailable);
+    assert_eq!(
+        contract_err(mgr.try_resolve_price(&pair)),
+        Error::NoPriceAvailable
+    );
 
     // Set fallback
     mgr.set_fallback_price(&pair, &150);

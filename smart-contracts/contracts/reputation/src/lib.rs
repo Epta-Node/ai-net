@@ -23,6 +23,7 @@
 //! own score changes.
 
 mod errors;
+pub mod storage_keys;
 mod types;
 
 #[cfg(test)]

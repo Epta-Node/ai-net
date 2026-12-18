@@ -3,8 +3,8 @@
 //! Defines the structs and enums used for multi-signature proposals, approvals,
 //! and threshold configuration.
 
-use crate::GasConfig;
 use crate::AgentRecord;
+use crate::GasConfig;
 use soroban_sdk::{contracttype, Address, BytesN, Symbol, Vec};
 
 /// On-chain metrics for an agent, combining SLA terms and analytics.

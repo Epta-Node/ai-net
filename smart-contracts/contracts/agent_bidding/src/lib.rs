@@ -95,11 +95,10 @@ pub use types::{
     Auction, AuctionAbortedEvent, AuctionConfig, AuctionCreatedEvent, AuctionPhase, BidAccepted,
     BidRevealedEvent, BidSubmittedEvent, BidsRevealedEvent, BondDeposited, BondRefundClaimedEvent,
     BondSlashed, ContractAwardedEvent, DataKey, Escrow, EscrowSettledEvent, RefundClaimedEvent,
-    SealedBid,
-    CLAIM_WINDOW_SECS, COMMITMENT_DOMAIN, DEFAULT_BIDDING_DURATION_SECS,
-    DEFAULT_REVEAL_DURATION_SECS, MAX_BIDDERS, MAX_BID_PRICE, MAX_PHASE_DURATION_SECS,
-    MAX_REPUTATION, MAX_TERMS_LEN, MIN_PHASE_DURATION_SECS, PRICE_WEIGHT, REPUTATION_WEIGHT,
-    SCORE_SCALE, ANTI_SNIPE_EXTENSION_SECS, ANTI_SNIPE_WINDOW_SECS,
+    SealedBid, ANTI_SNIPE_EXTENSION_SECS, ANTI_SNIPE_WINDOW_SECS, CLAIM_WINDOW_SECS,
+    COMMITMENT_DOMAIN, DEFAULT_BIDDING_DURATION_SECS, DEFAULT_REVEAL_DURATION_SECS, MAX_BIDDERS,
+    MAX_BID_PRICE, MAX_PHASE_DURATION_SECS, MAX_REPUTATION, MAX_TERMS_LEN, MIN_PHASE_DURATION_SECS,
+    PRICE_WEIGHT, REPUTATION_WEIGHT, SCORE_SCALE,
 };
 
 use soroban_sdk::{
@@ -170,7 +169,7 @@ fn verify_agent_eligibility(env: &Env, agent_id: &Symbol) -> Result<(), Error> {
         None => return Ok(()),
     };
 
-    use soroban_sdk::{vec, InvokeError, IntoVal, Val};
+    use soroban_sdk::{vec, IntoVal, InvokeError, Val};
     let fn_name = Symbol::new(env, "verify_agent_eligible");
     let args = vec![env, agent_id.into_val(env)];
 
@@ -179,13 +178,15 @@ fn verify_agent_eligibility(env: &Env, agent_id: &Symbol) -> Result<(), Error> {
 
     match res {
         Ok(Ok(_)) => Ok(()),
-        Err(Ok(InvokeError::Contract(code))) | Err(Err(InvokeError::Contract(code))) => match code {
-            1 => Err(Error::AgentNotFound),
-            5 => Err(Error::AgentFrozen),
-            10 => Err(Error::InsufficientBond),
-            39 => Err(Error::AgentDeregistered),
-            _ => Err(Error::AgentNotEligible),
-        },
+        Err(Ok(InvokeError::Contract(code))) | Err(Err(InvokeError::Contract(code))) => {
+            match code {
+                1 => Err(Error::AgentNotFound),
+                5 => Err(Error::AgentFrozen),
+                10 => Err(Error::InsufficientBond),
+                39 => Err(Error::AgentDeregistered),
+                _ => Err(Error::AgentNotEligible),
+            }
+        }
         _ => Err(Error::AgentNotEligible),
     }
 }
@@ -453,7 +454,9 @@ impl AgentBiddingContract {
             return Err(Error::AssetMismatch);
         }
         env.storage().instance().set(&DataKey::PaymentAsset, &asset);
-        env.storage().instance().set(&DataKey::AssetDecimals, &decimals);
+        env.storage()
+            .instance()
+            .set(&DataKey::AssetDecimals, &decimals);
         env.events().publish(
             (symbol_short!("bidding"), symbol_short!("asset_set")),
             (asset, decimals),
@@ -614,17 +617,15 @@ impl AgentBiddingContract {
     /// Admin: set the agent registry address.
     pub fn set_agent_registry(env: Env, registry: Address) -> Result<(), Error> {
         let _admin = require_admin(&env)?;
-        env.storage().instance().set(&DataKey::AgentRegistry, &registry);
+        env.storage()
+            .instance()
+            .set(&DataKey::AgentRegistry, &registry);
         Ok(())
     }
 
     /// Admin: Slash (burn a percentage of) an agent's staked security bond
     /// for non-delivery or contract violation. Returns the amount slashed.
-    pub fn slash_agent_bond(
-        env: Env,
-        agent_id: Address,
-        percentage: u32,
-    ) -> Result<i128, Error> {
+    pub fn slash_agent_bond(env: Env, agent_id: Address, percentage: u32) -> Result<i128, Error> {
         require_admin(&env)?;
 
         if percentage > 100 {
@@ -632,11 +633,7 @@ impl AgentBiddingContract {
         }
 
         let bond_key = DataKey::AgentBond(agent_id.clone());
-        let current_bond: i128 = env
-            .storage()
-            .persistent()
-            .get(&bond_key)
-            .unwrap_or(0);
+        let current_bond: i128 = env.storage().persistent().get(&bond_key).unwrap_or(0);
 
         if current_bond <= 0 {
             return Ok(0);
@@ -649,9 +646,7 @@ impl AgentBiddingContract {
 
         let remaining = current_bond.saturating_sub(amount_to_slash);
         if remaining > 0 {
-            env.storage()
-                .persistent()
-                .set(&bond_key, &remaining);
+            env.storage().persistent().set(&bond_key, &remaining);
         } else {
             env.storage().persistent().remove(&bond_key);
         }
@@ -801,9 +796,7 @@ impl AgentBiddingContract {
         // deadline at the contract's maximum phase horizon so repeated bids
         // cannot hold funds indefinitely.
         if auction.deadline.saturating_sub(now) <= ANTI_SNIPE_WINDOW_SECS {
-            let cap = auction
-                .created_at
-                .saturating_add(MAX_PHASE_DURATION_SECS);
+            let cap = auction.created_at.saturating_add(MAX_PHASE_DURATION_SECS);
             let extension = auction
                 .deadline
                 .saturating_add(ANTI_SNIPE_EXTENSION_SECS)
@@ -858,11 +851,7 @@ impl AgentBiddingContract {
     ///
     /// Returns the bond amount in stroops to the bidder.
     /// Emits `(bidding, bid_wdrw)`.
-    pub fn withdraw_bid(
-        env: Env,
-        task_id: Symbol,
-        bidder: Address,
-    ) -> Result<(), Error> {
+    pub fn withdraw_bid(env: Env, task_id: Symbol, bidder: Address) -> Result<(), Error> {
         require_not_paused(&env)?;
         bidder.require_auth();
 
@@ -900,7 +889,7 @@ impl AgentBiddingContract {
             .persistent()
             .get(&bidders_key)
             .unwrap_or_else(|| Vec::new(&env));
-        
+
         // Find and remove the bidder
         let mut new_bidders = Vec::new(&env);
         for b in bidders.iter() {
@@ -3963,7 +3952,9 @@ mod test {
         create_test_auction(&env, &client, &creator, &task_id, BID_SECS);
         let broke = Address::generate(&env);
         let c = BytesN::from_array(&env, &[1u8; 32]);
-        assert!(client.try_submit_bid(&task_id, &broke, &c, &BOND, &50).is_err());
+        assert!(client
+            .try_submit_bid(&task_id, &broke, &c, &BOND, &50)
+            .is_err());
         assert!(client.get_bid(&task_id, &broke).is_none());
     }
 
@@ -3976,7 +3967,11 @@ mod test {
         client.initialize(&Address::generate(&env));
         let creator = Address::generate(&env);
         assert_eq!(
-            client.try_create_auction(&creator, &Symbol::new(&env, "noasset"), &config(&env, BID_SECS)),
+            client.try_create_auction(
+                &creator,
+                &Symbol::new(&env, "noasset"),
+                &config(&env, BID_SECS)
+            ),
             Err(Ok(Error::AssetNotConfigured))
         );
         let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
