@@ -25,6 +25,8 @@ function makeDb(): Database.Database {
       endpoint         TEXT NOT NULL,
       stellarPublicKey TEXT NOT NULL,
       reputationScore  REAL NOT NULL DEFAULT 2.5,
+      reputation_score REAL NOT NULL DEFAULT 2.5,
+      reputation_updated_at TEXT,
       lastSeenAt       TEXT NOT NULL,
       status           TEXT NOT NULL DEFAULT 'online',
       bondAmountXLM    REAL NOT NULL DEFAULT 0,
@@ -63,6 +65,45 @@ describe("GET /api/agents — db error returns 500", () => {
     const res = await request(app).get("/api/agents?limit=20");
     expect(res.status).toBe(500);
     expect(res.body.error).toBeDefined();
+  });
+
+  it("returns 400 INVALID_CURSOR for a tampered cursor", async () => {
+    const raw = makeDb();
+    const app = buildApp(createAgentDb(raw));
+    const response = await request(app).get("/api/agents?limit=20&cursor=invalid.cursor");
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe("INVALID_CURSOR");
+    raw.close();
+  });
+
+  it("includes nextCursor in the list envelope and null on the last page", async () => {
+    const raw = makeDb();
+    const db = createAgentDb(raw);
+    for (let i = 1; i <= 2; i++) {
+      db.upsert({
+        id: `cursor-agent-${i}`,
+        capabilities: ["research"],
+        pricingXLM: 1,
+        endpoint: "https://example.com",
+        stellarPublicKey: VALID_KEY,
+        reputationScore: 3,
+        lastSeenAt: new Date(Date.UTC(2025, 0, i)).toISOString(),
+        status: "online",
+      });
+    }
+    const app = buildApp(db);
+
+    const first = await request(app).get("/api/agents?limit=1");
+    expect(first.status).toBe(200);
+    expect(first.body.data.nextCursor).toEqual(expect.any(String));
+
+    const last = await request(app)
+      .get(`/api/agents?limit=1&cursor=${encodeURIComponent(first.body.data.nextCursor)}`);
+    expect(last.status).toBe(200);
+    expect(last.body.data.items).toHaveLength(1);
+    expect(last.body.data.nextCursor).toBeNull();
+    raw.close();
   });
 });
 

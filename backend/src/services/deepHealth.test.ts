@@ -5,6 +5,7 @@ import Database from 'better-sqlite3';
 import {
   runDeepHealthCheck,
   queueDepthOf,
+  clearVenicePingCache,
   type DeepHealthDeps,
   type QueueStats,
 } from './deepHealth';
@@ -32,6 +33,7 @@ const emptyQueue: QueueStats = { pending: 0, active: 0, failed: 0, deadLetter: 0
 let db: Database.Database;
 
 beforeEach(() => {
+  clearVenicePingCache();
   db = new Database(':memory:');
 });
 
@@ -108,20 +110,36 @@ describe('runDeepHealthCheck', () => {
     expect(report.dependencies.venice.status).toBe('ok');
   });
 
-  it('pings Venice with a 3 second timeout and degrades when unreachable', async () => {
+  it('pings Venice with a 3 second timeout and fails when unreachable', async () => {
     const pingVenice = jest.fn().mockRejectedValue(new Error('ECONNREFUSED'));
     const report = await runDeepHealthCheck(deps({ pingVenice }));
     expect(pingVenice).toHaveBeenCalledWith('test-key', 3_000);
-    expect(report.status).toBe('degraded');
-    expect(report.degraded).toEqual(['venice']);
-    expect(report.dependencies.venice).toMatchObject({ status: 'degraded', critical: true, detail: 'unreachable' });
+    expect(report.status).toBe('fail');
+    expect(report.failing).toEqual(['venice']);
+    expect(report.dependencies.venice).toMatchObject({ status: 'fail', probeStatus: 'unreachable', venice: 'unreachable', critical: true, detail: 'unreachable' });
   });
 
-  it('reports the Venice ping timeout as degraded', async () => {
+  it('reports the Venice ping timeout distinctly', async () => {
     const timeout = Object.assign(new Error('aborted'), { name: 'AbortError' });
     const report = await runDeepHealthCheck(deps({ pingVenice: jest.fn().mockRejectedValue(timeout) }));
     expect(report.dependencies.venice.detail).toBe('timed out after 3000ms');
-    expect(report.status).toBe('degraded');
+    expect(report.dependencies.venice.probeStatus).toBe('timeout');
+    expect(report.dependencies.venice.venice).toBe('timeout');
+    expect(report.status).toBe('fail');
+  });
+
+  it('caches the Venice ping result for 30 seconds', async () => {
+    let now = 1_000;
+    const pingVenice = jest.fn().mockResolvedValue(undefined);
+    const input = deps({ pingVenice, now: () => now });
+
+    await runDeepHealthCheck(input);
+    await runDeepHealthCheck(input);
+    expect(pingVenice).toHaveBeenCalledTimes(1);
+
+    now += 30_001;
+    await runDeepHealthCheck(input);
+    expect(pingVenice).toHaveBeenCalledTimes(2);
   });
 
   it('keeps the Horizon fetch probe independent of the mocked Venice client', async () => {

@@ -31,7 +31,7 @@ import {
   getStreamConnectionCount,
   type TaskStreamOptions,
 } from './routes/stream';
-import { TaskStreamHub } from './routes/taskStreamHub';
+import { SSE_SHUTDOWN_DRAIN_TIMEOUT_MS, TaskStreamHub } from './routes/taskStreamHub';
 import { createTaskEventsSseHandler } from './routes/taskEventsSse';
 import type { DAGNode } from '../types/task';
 import { agentsRouter } from './routes/agents';
@@ -568,29 +568,47 @@ export function createApp(opts: AppOptions = {}): {
   }));
 
   function close(callback?: () => void): void {
-    // Stop new claims, then keep database handles available until active jobs settle.
+    // Stop accepting HTTP requests and stream upgrades first. Publish the final
+    // task event before transport shutdown hooks send their close frames.
+    taskStreamHub.stopAccepting();
+    const activeStreamCount = taskStreamHub.activeSubscriberCount();
+    const activeTaskIds = taskStreamHub.activeTaskIds();
+    logger.info({ activeStreamCount }, 'closing live streams for server shutdown');
+    for (const taskId of activeTaskIds) {
+      eventBus.emit(taskId, {
+        type: 'server_shutdown',
+        taskId,
+        timestamp: new Date().toISOString(),
+        payload: { reason: 'server_shutdown' },
+      });
+    }
+
+    const serverClosed = new Promise<void>((resolve) => {
+      if (!httpServer.listening) {
+        resolve();
+        return;
+      }
+      httpServer.close(() => resolve());
+    });
+
+    // Stop new claims, then keep database handles available until active jobs
+    // settle. Streams drain concurrently so a long task cannot delay notices.
     const drainWorker = async () => {
       await jobWorker.stop(opts.jobWorkerStopTimeoutMs ?? 10_000);
       while (jobWorker.getActiveCount() > 0) {
         await new Promise((resolve) => setTimeout(resolve, 50));
       }
     };
-    drainWorker().finally(() => {
+    const streamDrain = taskStreamHub.shutdown(
+      Math.min(SSE_SHUTDOWN_DRAIN_TIMEOUT_MS, opts.jobWorkerStopTimeoutMs ?? 10_000),
+    );
+    Promise.all([drainWorker(), streamDrain]).finally(async () => {
       heartbeatService.stop();
       // Stop the watchdog before the server goes away, and clear the cost flush
       // timer last so any final in-flight spend still gets written.
       watchdog.stop();
       metricsService.setWebSocketProbe(null);
       detachStream();
-      // Notify SSE clients (event: close) and give their streams up to 10s to
-      // drain before the HTTP server stops accepting/keeping connections (#901).
-      void taskStreamHub.shutdown().finally(() => {
-        if (httpServer.listening) {
-          httpServer.close(callback);
-        } else if (callback) {
-          callback();
-        }
-      });
       if (costFlushTimer) {
         clearInterval(costFlushTimer);
         try {
@@ -599,6 +617,8 @@ export function createApp(opts: AppOptions = {}): {
           logger.error({ err }, 'final cost flush failed');
         }
       }
+      await serverClosed;
+      callback?.();
     });
   }
 
