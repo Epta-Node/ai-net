@@ -66,6 +66,8 @@ import { createAgentWatchdog } from '../services/agentWatchdog';
 import { invalidateAgentsCache } from '../cache/invalidation';
 import { flushActiveCosts, setPricingOverrides } from '../services/budget';
 import { createAdminRouter, createAdminQueueRouter } from './routes/admin';
+import { createAdminAuthRouter } from './routes/adminAuth';
+import { adminQuotaRouter, walletQuotaRouter } from './routes/walletQuota';
 import { auditRouter } from './routes/audit';
 import { exportRouter } from './routes/export';
 import { idempotencyMiddleware } from './middleware/idempotency';
@@ -332,10 +334,15 @@ export function createApp(opts: AppOptions = {}): {
   // ── Idempotency middleware for state-mutating POST endpoints ────────────────
   app.post("/api/tasks", idempotencyMiddleware);
   app.post("/api/agents/register", idempotencyMiddleware);
-  app.post("/api/admin/dlq/:id/replay", idempotencyMiddleware);
+  app.post("/api/admin/dlq/:jobId/replay", idempotencyMiddleware);
 
   // ── Stats routes ───────────────────────────────────────────────────────────
   app.use('/api/stats', publicLimiter.middleware, createStatsRouter(getTaskDb()));
+
+  // ── Wallet quota routes (Issue #999) ───────────────────────────────────────
+  // `GET /api/wallet/:publicKey/quota` is public read-only introspection; the
+  // admin reset route keeps its own adminAuthMiddleware guard.
+  app.use('/api/wallet', publicLimiter.middleware, walletQuotaRouter);
 
   // Cost routes (Issue #390): /api/costs (operator rollup) and
   // /api/tasks/:id/cost (wallet-scoped, ownership-checked in the handler).
@@ -372,7 +379,8 @@ export function createApp(opts: AppOptions = {}): {
   };
 
   function docsGateMiddleware(req: Request, res: Response, next: NextFunction) {
-    if (config.NODE_ENV === 'development') {
+    // Public in local development and under test; fail closed in production.
+    if (config.NODE_ENV !== 'production') {
       return next();
     }
 
@@ -385,7 +393,9 @@ export function createApp(opts: AppOptions = {}): {
 
     if (token) {
       try {
-        const payload = getAuthService().verifyAccessToken(token);
+        const payload = getAuthService().verifyAccessToken(token) as unknown as {
+          role?: string;
+        };
         if (payload?.role === 'admin') {
           isAuthorized = true;
         }
@@ -420,11 +430,10 @@ export function createApp(opts: AppOptions = {}): {
    *     operationId: getOpenapiJson
    *     description: >
    *       Serves the same OpenAPI 3.1.0 document that backs /api-docs, in
-   *       JSON form, for codegen and client tooling. Served only in development
-   *       or when authenticated with an admin token.
+   *       JSON form, for codegen and client tooling. Public in development,
+   *       gated behind admin auth in production.
    *     tags: [System]
-   *     security:
-   *       - AdminAuth: []
+   *     security: []
    *     responses:
    *       200:
    *         description: OpenAPI 3.1.0 specification
@@ -445,11 +454,10 @@ export function createApp(opts: AppOptions = {}): {
    *     operationId: getOpenapiYaml
    *     description: >
    *       The OpenAPI 3.1.0 document in YAML form. Semantically equivalent to
-   *       `GET /openapi.json`. Served only in development or when authenticated
-   *       with an admin token.
+   *       `GET /openapi.json`. Public in development, gated behind admin auth
+   *       in production.
    *     tags: [System]
-   *     security:
-   *       - AdminAuth: []
+   *     security: []
    *     responses:
    *       200:
    *         description: OpenAPI 3.1.0 specification (YAML)
@@ -477,6 +485,11 @@ export function createApp(opts: AppOptions = {}): {
   app.get('/api/tasks/:id/events', authedLimiter.middleware, taskEventsSseHandler);
   app.get('/api/tasks/:id/events/stream', authedLimiter.middleware, taskEventsSseHandler);
 
+  // Task export (#1005). Mounted ahead of the versioned dispatcher so it is
+  // reachable for `/api/tasks/:id/export`, and as a plain sub-router with a
+  // named `:id` route so router-walking tooling can see the path template.
+  app.use('/api/tasks', exportRouter);
+
   // The v1/v2 implementation is picked from the negotiated API version, so the
   // mount is a dispatcher function rather than a sub-router. That would make the
   // task routes invisible to router-walking tooling, so both implementations
@@ -490,6 +503,27 @@ export function createApp(opts: AppOptions = {}): {
     }
     return v2TasksRouter(req, res, next);
   });
+
+  // ── Admin Ed25519 login handshake (Issue #1001) ────────────────────────────
+  // Mounted ahead of the guarded `/api/admin` router because these are the
+  // credential-acquisition endpoints: they must be reachable before a token
+  // exists. They are still rate limited like the rest of the admin surface.
+  app.use(
+    '/api/admin/auth',
+    timeoutBudget('admin'),
+    adminLimiter.middleware,
+    createAdminAuthRouter()
+  );
+
+  // ── Per-wallet quota administration (Issue #999) ───────────────────────────
+  // The router applies adminAuthMiddleware itself; mount it before the broad
+  // `/api/admin` router so the reset path cannot be shadowed.
+  app.use(
+    '/api/admin/quota',
+    timeoutBudget('admin'),
+    adminLimiter.middleware,
+    adminQuotaRouter
+  );
 
   // ── Admin Queue routes ─────────────────────────────────────────────────────
   app.use(
@@ -516,9 +550,6 @@ export function createApp(opts: AppOptions = {}): {
 
   // ── Audit log verify route — Issue #1004 ───────────────────────────────────
   app.use("/api/admin/audit", auditRouter);
-
-  // ── Task export routes — Issue #1005 ──────────────────────────────────────
-  app.use("/api/tasks/:id/export", exportRouter);
 
   // ── Payment reconciliation routes ──────────────────────────────────────────
   app.use(

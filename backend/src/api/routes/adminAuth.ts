@@ -14,8 +14,25 @@ import { Router, Request, Response } from "express";
 import { randomBytes, createHmac } from "crypto";
 import Database from "better-sqlite3";
 import path from "path";
-import * as ed from "@noble/ed25519";
 import { createLogger } from "../../utils/logger";
+
+/**
+ * `@noble/ed25519` v2 is ESM-only. Loading it lazily keeps the router (and the
+ * whole app when imported by tests) free of a top-level ESM dependency; the
+ * signature module is only touched on the verify path.
+ */
+interface Ed25519Module {
+  verifyAsync(
+    signature: Uint8Array,
+    message: Uint8Array,
+    publicKey: Uint8Array,
+  ): Promise<boolean>;
+}
+let ed25519Module: Promise<Ed25519Module> | null = null;
+function loadEd25519(): Promise<Ed25519Module> {
+  if (!ed25519Module) ed25519Module = import("@noble/ed25519") as Promise<Ed25519Module>;
+  return ed25519Module;
+}
 
 const logger = createLogger({ component: "admin-auth" });
 
@@ -222,6 +239,7 @@ export function createAdminAuthRouter(db?: Database.Database): Router {
 
     // Verify Ed25519 signature: message = nonce as utf-8 bytes.
     try {
+      const ed = await loadEd25519();
       const msgBytes = Buffer.from(nonce, "utf8");
       const sigBytes = Buffer.from(signature, "hex");
       const keyBytes = Buffer.from(publicKey, "hex");

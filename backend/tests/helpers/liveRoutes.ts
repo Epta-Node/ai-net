@@ -18,6 +18,7 @@ import type { Router } from "express";
 interface RouterLayer {
   name: string;
   regexp?: RegExp;
+  keys?: Array<{ name?: string | number; optional?: boolean }>;
   route?: { path: string; methods?: Record<string, boolean> };
   handle?: { stack?: RouterLayer[] };
 }
@@ -25,18 +26,54 @@ interface RouterLayer {
 const HTTP_METHODS = new Set(["get", "post", "put", "patch", "delete", "head", "options"]);
 const REGEXP_TAIL = "\\/?(?=\\/|$)";
 
-/** Recover the literal mount prefix encoded in a router layer's regexp. */
+/**
+ * Recover the mount prefix encoded in a router layer's regexp.
+ *
+ * Express compiles `:param` segments into capturing groups in the regexp, but
+ * keeps their names in `layer.keys`. Replacing those groups in order recovers
+ * the original template (for example `/api/tasks/:id/export` becomes
+ * `/api/tasks/{id}/export`).
+ */
 function mountPrefix(layer: RouterLayer): string {
   const source = layer.regexp?.source ?? "";
   if (!source.startsWith("^") || !source.endsWith(REGEXP_TAIL)) return "";
-  return source.slice(1, source.length - REGEXP_TAIL.length).replace(/\\(.)/g, "$1");
+
+  const keys = layer.keys ?? [];
+  let keyIndex = 0;
+  const nextParam = (): string => {
+    const name = keys[keyIndex++]?.name;
+    return name !== undefined && String(name).length > 0 ? `{${name}}` : "{param}";
+  };
+
+  let body = source.slice(1, source.length - REGEXP_TAIL.length);
+  // Path-to-regexp escapes literal slashes, dots and dashes in regexp source.
+  body = body.replace(/\\\//g, "/").replace(/\\\./g, ".").replace(/\\-/g, "-");
+  // Optional/required `:param` segment produced by path-to-regexp, followed by
+  // any bare `(?:...)`/`(...)` group.
+  body = body
+    .replace(/\(\?:\/\([^)]*\)\)\??/g, () => `/${nextParam()}`)
+    .replace(/\/\([^)]*\)/g, () => `/${nextParam()}`)
+    .replace(/\(\?:?\([^)]*\)\)\??/g, () => nextParam());
+  return body;
 }
 
 /** `/api/tasks/:id` -> `/api/tasks/{id}`; drop a trailing slash; collapse doubles. */
 function toOpenApiPath(raw: string): string {
-  let out = raw.replace(/:([A-Za-z0-9_]+)\??/g, "{$1}").replace(/\/{2,}/g, "/");
+  let out = raw
+    .replace(/:([A-Za-z0-9_]+)\??/g, "{$1}")
+    .replace(/\/{2,}/g, "/");
   if (out.length > 1) out = out.replace(/\/$/, "");
   return out;
+}
+
+/**
+ * OpenAPI path parameter names are not semantically significant, so compare
+ * operations with every `{param}` normalized to `{param}`. This keeps parity
+ * checks honest when Express middleware (`:id`) and the spec (`{jobId}`) pick
+ * different names for the same slot.
+ */
+export function normalizePathParams(operation: string): string {
+  return operation.replace(/\{[^}]*\}/g, "{param}");
 }
 
 /**
@@ -100,6 +137,15 @@ export function collectSpecOperations(spec: {
     }
   }
   return [...new Set(operations)].sort();
+}
+
+/** Render the two-sided live-route ↔ OpenAPI drift failure message. */
+export function formatRouteDrift(undocumented: string[], unserved: string[]): string {
+  const lines = [
+    ...undocumented.map((op) => `  + ${op}   (served, not in spec)`),
+    ...unserved.map((op) => `  - ${op}   (in spec, not served)`),
+  ];
+  return `OpenAPI route drift (${lines.length}):\n${lines.join('\n')}`;
 }
 
 /** Render a diff-friendly `A vs B` report for a parity assertion failure. */
