@@ -24,6 +24,7 @@
 //! disputes open and resolve, which is how `unstake` knows to wait.
 
 mod errors;
+pub mod storage_keys;
 mod types;
 
 #[cfg(test)]
