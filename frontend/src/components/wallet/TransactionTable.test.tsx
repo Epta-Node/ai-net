@@ -1,9 +1,12 @@
-import { render as rtlRender, screen, fireEvent } from '@testing-library/react'
+import { render as rtlRender, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { TransactionTable } from './TransactionTable'
 import type { TransactionEvent } from '../../hooks/useTransactionHistory'
 import { transactionsToCSV } from '../../utils/transactionCsv'
+import { downloadTextFile } from '../../utils/download'
+
+vi.mock('../../utils/download', () => ({ downloadTextFile: vi.fn() }))
 
 function render(ui: React.ReactElement) {
   return rtlRender(<MemoryRouter>{ui}</MemoryRouter>)
@@ -72,6 +75,32 @@ describe('TransactionTable', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next' }))
     expect(screen.getByText('memo-26')).toBeInTheDocument()
     expect(screen.queryByText('memo-0')).not.toBeInTheDocument()
+  })
+
+  it('windows a 500-row page, preserves scroll on refresh, and exports all 500 rows', async () => {
+    const transactions = Array.from({ length: 500 }, (_, i) =>
+      makeTx({ txHash: `hash-${i}`, memo: `memo-${i}` })
+    )
+    const { rerender } = render(<TransactionTable transactions={transactions} loading={false} publicKey="GPUBKEY" />)
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '500' } })
+    const viewport = screen.getByTestId('data-table-viewport')
+    expect(viewport.querySelectorAll('tr[data-testid^="agent-row-"]').length).toBeLessThan(35)
+
+    viewport.scrollTop = 48 * 250
+    fireEvent.scroll(viewport)
+    expect(screen.getByText('memo-250')).toBeInTheDocument()
+    expect(viewport.querySelectorAll('tr[data-testid^="agent-row-"]').length).toBeLessThan(35)
+
+    rerender(<MemoryRouter><TransactionTable transactions={[...transactions]} loading={false} publicKey="GPUBKEY" /></MemoryRouter>)
+    expect(viewport.scrollTop).toBe(48 * 250)
+    expect(screen.getByText('memo-250')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('export-csv-btn'))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'All time' }))
+    await waitFor(() => expect(downloadTextFile).toHaveBeenCalledOnce())
+    const csv = vi.mocked(downloadTextFile).mock.calls[0][0]
+    expect(csv.split('\r\n')).toHaveLength(501)
+    expect(csv).toContain('hash-499')
   })
 
   it('displays a running total reflecting the currently filtered transactions', () => {
@@ -151,7 +180,7 @@ describe('TransactionTable', () => {
       expect(downloadTextFile).toHaveBeenCalledOnce()
     })
 
-    const [csvContent, filename, mimeType] = downloadTextFile.mock.calls[0] as [string, string, string]
+    const [csvContent, filename, mimeType] = vi.mocked(downloadTextFile).mock.calls[0] as [string, string, string]
 
     // Verify file metadata
     expect(filename).toMatch(/^transactions-\d{4}-\d{2}-\d{2}\.csv$/)

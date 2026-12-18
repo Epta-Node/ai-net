@@ -429,7 +429,7 @@ const TaskDetailPage: React.FC = () => {
         </div>
         <div className="lg:col-span-2">
           <SectionErrorBoundary title="Payment timeline">
-            <PaymentTimeline payments={payments} />
+            <PaymentTimeline events={payments} />
           </SectionErrorBoundary>
         </div>
       </div>

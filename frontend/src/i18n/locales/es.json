@@ -54,6 +54,8 @@
   "wallet.publicKey": "Clave pública",
   "wallet.reconnect": "Reconectar",
   "wallet.availableBalance": "Saldo disponible",
+  "wallet.updatedSecondsAgo": "Actualizado hace {{seconds}} s",
+  "wallet.refreshing": "Actualizando saldo",
   "wallet.copyAddress": "Copiar dirección",
   "wallet.copied": "¡Copiado!",
   "wallet.connectedVia": "Conectado vía {{method}}",

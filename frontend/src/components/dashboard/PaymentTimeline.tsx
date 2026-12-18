@@ -5,15 +5,13 @@ import type { PaymentEvent } from '../../types/api';
 import { formatTime } from '../../utils/format';
 
 interface PaymentTimelineProps {
-  payments: PaymentEvent[];
+  events: PaymentEvent[];
 }
 
-export const PaymentTimeline: React.FC<PaymentTimelineProps> = ({ payments }) => {
+export const PaymentTimeline: React.FC<PaymentTimelineProps> = ({ events }) => {
   const { t, i18n } = useTranslation();
 
-  // Sort payments by timestamp, latest first or oldest first? Generally oldest first (chronological order)
-  // is nicer for timelines, but we can do chronological order:
-  const sortedPayments = [...payments].sort(
+  const sortedPayments = [...events].sort(
     (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
   );
 
@@ -31,7 +29,7 @@ export const PaymentTimeline: React.FC<PaymentTimelineProps> = ({ payments }) =>
         </div>
       ) : (
         <div className="flex-1 overflow-y-auto pr-1">
-          <div className="relative border-l border-slate-700/60 ml-3 pl-6 space-y-6 py-2">
+          <ol className="relative border-l border-slate-700/60 ml-3 pl-6 space-y-6 py-2">
             {sortedPayments.map((payment, index) => {
               const isReleased = !!payment.txHash && payment.txHash !== '';
               const statusLabel = isReleased ? t('task.payments.released') : t('task.payments.locked');
@@ -42,7 +40,7 @@ export const PaymentTimeline: React.FC<PaymentTimelineProps> = ({ payments }) =>
               });
 
               return (
-                <div key={index} className="relative group">
+                <li key={`${payment.timestamp}-${payment.counterparty}-${index}`} className="relative group">
                   {/* Timeline bullet */}
                   <span className={`absolute -left-[31px] top-1 flex items-center justify-center w-5 h-5 rounded-full ring-4 ring-slate-900 ${
                     isReleased 
@@ -96,10 +94,10 @@ export const PaymentTimeline: React.FC<PaymentTimelineProps> = ({ payments }) =>
                       </div>
                     )}
                   </div>
-                </div>
+                </li>
               );
             })}
-          </div>
+          </ol>
         </div>
       )}
     </div>

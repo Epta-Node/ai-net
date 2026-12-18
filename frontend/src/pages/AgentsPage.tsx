@@ -26,8 +26,8 @@ import { LastUpdated } from '../components/offline/LastUpdated'
 
 function AgentsPage() {
   const { t } = useTranslation()
-  const { agents, loading, error, refetch, fetching, isFirstPage, hasNextPage, firstPage, nextPage } = useAgentRegistry()
   const [searchParams, setSearchParams] = useSearchParams()
+  const { agents, loading, error, refetch, fetching, isFirstPage, hasNextPage, nextCursor } = useAgentRegistry({ cursor: searchParams.get('cursor') ?? undefined })
   const [selected, setSelected] = useState<AgentRecord | null>(null)
 
   // Filter/sort state is derived from the URL so views are shareable.
@@ -39,13 +39,13 @@ function AgentsPage() {
   const updateFilters = useCallback(
     (next: Partial<RegistryFilters>) => {
       const merged = { ...filters, ...next }
-      setSearchParams(filtersToSearchParams(merged), { replace: true })
+      setSearchParams(filtersToSearchParams(merged))
     },
     [filters, setSearchParams]
   )
 
   const resetFilters = useCallback(() => {
-    setSearchParams({}, { replace: true })
+    setSearchParams({})
   }, [setSearchParams])
 
   const handleSort = useCallback(
@@ -168,10 +168,12 @@ function AgentsPage() {
       {!loading && (
         <nav className={styles.pagination} aria-label={t('page.agents.pagination')} aria-busy={fetching}>
           <span>{t('page.agents.pageFilters')}</span>
-          <button type="button" onClick={firstPage} disabled={fetching || isFirstPage}>
+          <button type="button" onClick={() => setSearchParams(filtersToSearchParams(filters))} disabled={fetching || isFirstPage}>
             {t('page.agents.firstPage')}
           </button>
-          <button type="button" onClick={nextPage} disabled={fetching || !hasNextPage}>
+          <button type="button" onClick={() => {
+            if (nextCursor) setSearchParams({ ...filtersToSearchParams(filters), cursor: nextCursor })
+          }} disabled={fetching || !hasNextPage}>
             {t('page.agents.nextPage')}
           </button>
         </nav>

@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react'
-import { MemoryRouter, useLocation } from 'react-router-dom'
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import AgentsPage from './AgentsPage'
 import type { AgentRecord } from '../types/api'
@@ -7,6 +7,7 @@ import type { AgentRecord } from '../types/api'
 const { getAgents, getPagination } = vi.hoisted(() => ({ getAgents: vi.fn(), getPagination: vi.fn() }))
 
 vi.mock('../services/api', () => ({
+  getAgentReputation: vi.fn().mockResolvedValue(null),
   getAgentsPage: async (cursor?: string) => ({
     items: await getAgents(cursor),
     pagination: getPagination(cursor),
@@ -47,11 +48,17 @@ function LocationProbe() {
   return <div data-testid="location-search">{location.search}</div>
 }
 
+function HistoryControls() {
+  const navigate = useNavigate()
+  return <><button onClick={() => navigate(-1)}>Back</button><button onClick={() => navigate(1)}>Forward</button></>
+}
+
 function renderPage(initialEntries = ['/agents']) {
   return render(
     <MemoryRouter initialEntries={initialEntries}>
       <AgentsPage />
       <LocationProbe />
+      <HistoryControls />
     </MemoryRouter>
   )
 }
@@ -93,7 +100,7 @@ describe('AgentsPage - filtering', () => {
     renderPage()
     await screen.findByTestId('agent-row-agent-research-001')
 
-    fireEvent.click(screen.getByRole('button', { name: 'research', pressed: false }))
+    fireEvent.click(screen.getByTestId('filter-capability-research'))
 
     await waitFor(() => {
       expect(screen.queryByTestId('agent-row-agent-coding-002')).not.toBeInTheDocument()
@@ -109,6 +116,7 @@ describe('AgentsPage - filtering', () => {
     // Lower the max price below the most expensive agent (1.2 XLM).
     const slider = screen.getByLabelText('Maximum price') as HTMLInputElement
     fireEvent.change(slider, { target: { value: '0.9' } })
+    fireEvent.blur(slider)
 
     await waitFor(() => {
       expect(screen.queryByTestId('agent-row-agent-coding-002')).not.toBeInTheDocument()
@@ -132,11 +140,31 @@ describe('AgentsPage - filtering', () => {
 })
 
 describe('AgentsPage - URL persistence', () => {
+  it('restores combined filters and a cursor page from the URL', async () => {
+    getAgents.mockImplementation(async (cursor?: string) => cursor === 'second-page' ? AGENTS : [])
+    renderPage(['/agents?caps=coding&pmin=0.6&pmax=0.9&status=inactive&sort=price&dir=asc&sortBy=price_asc&cursor=second-page'])
+    expect(await screen.findByTestId('agent-row-agent-audit-003')).toBeInTheDocument()
+    expect(screen.queryByTestId('agent-row-agent-coding-002')).not.toBeInTheDocument()
+    expect(getAgents).toHaveBeenCalledWith('second-page')
+    expect(screen.getByRole('button', { name: 'Inactive' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'First page' })).toBeEnabled()
+  })
+
+  it('restores filter state on browser back and forward', async () => {
+    renderPage()
+    await screen.findByTestId('agent-row-agent-research-001')
+    fireEvent.click(screen.getByTestId('filter-capability-research'))
+    await waitFor(() => expect(screen.queryByTestId('agent-row-agent-coding-002')).not.toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    await waitFor(() => expect(screen.getByTestId('agent-row-agent-coding-002')).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'Forward' }))
+    await waitFor(() => expect(screen.queryByTestId('agent-row-agent-coding-002')).not.toBeInTheDocument())
+  })
   it('writes filter state to the URL query string', async () => {
     renderPage()
     await screen.findByTestId('agent-row-agent-research-001')
 
-    fireEvent.click(screen.getByRole('button', { name: 'research', pressed: false }))
+    fireEvent.click(screen.getByTestId('filter-capability-research'))
 
     await waitFor(() => {
       expect(screen.getByTestId('location-search').textContent).toContain('caps=research')
@@ -242,6 +270,11 @@ describe('AgentsPage - cursor navigation', () => {
     await screen.findByTestId('agent-row-agent-research-001')
     expect(getAgents).toHaveBeenLastCalledWith(undefined)
     expect(screen.getByRole('button', { name: 'First page' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    await screen.findByTestId('agent-row-agent-audit-003')
+    expect(getAgents).toHaveBeenLastCalledWith('second-page')
+    fireEvent.click(screen.getByRole('button', { name: 'Forward' }))
+    await screen.findByTestId('agent-row-agent-research-001')
   })
 })
 
@@ -314,7 +347,7 @@ describe('AgentsPage - search, capability tags, sort and empty state (#823)', ()
     const emptyBox = await screen.findByTestId('agents-empty')
     expect(emptyBox).toHaveTextContent("No agents match 'blockchain auditing'")
 
-    const clearBtn = screen.getByTestId('clear-filters-btn')
+    const clearBtn = screen.getByRole('button', { name: /clear filters/i })
     expect(clearBtn).toBeInTheDocument()
 
     // Clicking clear filters resets search
