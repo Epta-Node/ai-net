@@ -14,4 +14,6 @@ pub struct Escrow {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum DataKey {
     Escrow(u64), // Task ID
+    /// Set once an escrow has been refunded (#1157), so replays are no-ops.
+    Refunded(u64),
 }

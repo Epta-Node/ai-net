@@ -102,8 +102,22 @@ impl PaymentRouter {
         let key = DataKey::Escrow(task_id);
         let mut escrow: Escrow = env.storage().persistent().get(&key).ok_or(Error::NotFound)?;
 
+        // Only the coordinator that funded the escrow may trigger a refund (#1157).
+        escrow.coordinator.require_auth();
+
+        // Duplicate refund: documented no-op. The escrow is already settled, so
+        // nothing is transferred and no second event is emitted.
+        if env.storage().persistent().has(&DataKey::Refunded(task_id)) {
+            return Ok(());
+        }
+
         if env.ledger().timestamp() <= escrow.deadline {
             return Err(Error::NotExpired);
+        }
+
+        // Everything was already released to agents: there is nothing to refund.
+        if escrow.amounts.iter().all(|(_, amount)| amount == 0) {
+            return Err(Error::AlreadyPaid);
         }
 
         let token_client = token::Client::new(&env, &escrow.token);
@@ -121,6 +135,9 @@ impl PaymentRouter {
         }
 
         env.storage().persistent().set(&key, &escrow);
+        env.storage()
+            .persistent()
+            .set(&DataKey::Refunded(task_id), &true);
 
         env.events().publish(
             (symbol_short!("Escrow"), symbol_short!("Refunded")),
