@@ -509,5 +509,16 @@
   "page.forbidden.title": "访问被拒绝",
   "page.forbidden.body": "您没有查看此资源的权限。",
   "page.forbidden.goDashboard": "前往仪表盘",
-  "page.forbidden.goHome": "返回首页"
+  "page.forbidden.goHome": "返回首页",
+  "page.dashboard.networkGraph.title": "智能体网络",
+  "page.dashboard.networkGraph.fitView": "适应视图",
+  "page.dashboard.networkGraph.coordinator": "协调器",
+  "page.dashboard.networkGraph.loading": "正在加载智能体网络…",
+  "page.dashboard.networkGraph.empty": "尚无已注册的智能体。",
+  "page.dashboard.networkGraph.error": "无法加载智能体网络。",
+  "page.dashboard.networkGraph.retry": "重试",
+  "page.dashboard.networkGraph.nodeLabel": "{{name}}（{{capability}}），运行中任务：{{load}}。打开详情",
+  "page.dashboard.networkGraph.status.connected": "实时",
+  "page.dashboard.networkGraph.status.connecting": "连接中…",
+  "page.dashboard.networkGraph.status.disconnected": "离线"
 }

@@ -600,6 +600,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "dispute"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
+]
+
+[[package]]
 name = "dispute-resolution"
 version = "0.1.0"
 dependencies = [
@@ -784,6 +791,16 @@ dependencies = [
  "futures-task",
  "pin-project-lite",
  "slab",
+]
+
+[[package]]
+name = "fuzz-tests"
+version = "0.1.0"
+dependencies = [
+ "agent-bidding",
+ "agent_registry",
+ "proptest",
+ "soroban-sdk",
 ]
 
 [[package]]
@@ -1114,13 +1131,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
 
 [[package]]
-name = "payment_router"
-version = "0.1.0"
-dependencies = [
- "soroban-sdk",
-]
-
-[[package]]
 name = "pin-project-lite"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1316,6 +1326,14 @@ name = "regex-syntax"
 version = "0.8.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
+
+[[package]]
+name = "reputation"
+version = "0.1.0"
+dependencies = [
+ "agent_registry",
+ "soroban-sdk",
+]
 
 [[package]]
 name = "rfc6979"
@@ -1746,6 +1764,15 @@ checksum = "d91ed6c858b01f942cd56b37a94b3e0a1798290327d1236e4d9cf4eaca44d29d"
 dependencies = [
  "base64ct",
  "der",
+]
+
+[[package]]
+name = "staking"
+version = "0.1.0"
+dependencies = [
+ "agent_registry",
+ "dispute",
+ "soroban-sdk",
 ]
 
 [[package]]
