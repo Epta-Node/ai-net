@@ -51,6 +51,7 @@ function appliedIds(db: Database.Database): string[] {
 
 /** Write named migration files into `dir`, preserving the caller's filenames. */
 function writeMigrationFiles(dir: string, files: Record<string, string>): void {
+  mkdirSync(dir, { recursive: true });
   for (const [filename, sql] of Object.entries(files)) {
     writeFileSync(join(dir, filename), sql);
   }
@@ -437,7 +438,11 @@ describe("shipped migration files", () => {
   const migrations = loadMigrations(resolveMigrationsDir());
 
   it("are discovered in order", () => {
-    expect(migrations.map((m) => m.filename)).toEqual(["0001_init.sql", "0002_indexes.sql"]);
+    expect(migrations.map((m) => m.filename)).toEqual([
+      "0001_init.sql",
+      "0002_indexes.sql",
+      "0003_task_list_indexes.sql",
+    ]);
   });
 
   it("apply cleanly to a fresh empty database", () => {
@@ -458,7 +463,7 @@ describe("shipped migration files", () => {
         "tasks",
       ]),
     );
-    expect(runner.currentVersion()).toBe("0002");
+    expect(runner.currentVersion()).toBe("0003");
   });
 
   it("capture the tasks, agents and payments columns the application reads", () => {
@@ -520,7 +525,7 @@ describe("shipped migration files", () => {
     expect(runner.up()).toEqual([]);
 
     expect(tableNames(db)).toEqual(before);
-    expect(appliedIds(db)).toEqual(["0001", "0002"]);
+    expect(appliedIds(db)).toEqual(["0001", "0002", "0003"]);
   });
 
   it("revert cleanly with down migrations enabled", () => {
@@ -599,6 +604,7 @@ describe("resolveDatabasePath", () => {
       NODE_ENV: "production",
       VENICE_API_KEY: "venice-local-dev-key-0123456789abcdef",
       AUTH_JWT_SECRET: "ai-net-migrations-suite-jwt-secret-0123456789",
+      ALLOWED_ORIGINS: "https://example.com",
     });
     expect(config.DATABASE_URL).toBe("./data/ai-net.db");
   });
@@ -710,6 +716,7 @@ describe("runMigrateCli", () => {
     expect(existsSync(dbPath)).toBe(true);
     expect(output()).toContain("applied 0001_init.sql");
     expect(output()).toContain("applied 0002_indexes.sql");
+    expect(output()).toContain("applied 0003_task_list_indexes.sql");
 
     logSpy.mockClear();
     expect(runMigrateCli([`--database=${dbPath}`])).toBe(0);
@@ -721,7 +728,7 @@ describe("runMigrateCli", () => {
     logSpy.mockClear();
 
     expect(runMigrateCli([`--database=${dbPath}`, "--status"])).toBe(0);
-    expect(output()).toContain("version:  0002");
+    expect(output()).toContain("version:  0003");
     expect(output()).toContain("applied 0001_init.sql");
     expect(output()).toContain("no pending migrations");
   });
@@ -749,7 +756,7 @@ describe("runMigrateCli", () => {
     logSpy.mockClear();
 
     expect(runMigrateCli([`--database=${dbPath}`, "--include-down-migrations", "--down", "--to=0001"])).toBe(0);
-    expect(output()).toContain("reverted 0002_indexes.sql");
+    expect(output()).toContain("reverted 0003_task_list_indexes.sql");
 
     const db = new Database(dbPath);
     expect(appliedIds(db)).toEqual(["0001"]);
@@ -761,10 +768,10 @@ describe("runMigrateCli", () => {
     logSpy.mockClear();
 
     expect(runMigrateCli([`--database=${dbPath}`, "--rollback"])).toBe(0);
-    expect(output()).toContain("reverted 0002_indexes.sql");
+    expect(output()).toContain("reverted 0003_task_list_indexes.sql");
 
     const db = new Database(dbPath);
-    expect(appliedIds(db)).toEqual(["0001"]);
+    expect(appliedIds(db)).toEqual(["0001", "0002"]);
     db.close();
   });
 
@@ -988,7 +995,6 @@ describe("runStartupMigrations", () => {
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "ainet-startup-"));
     migrationsDir = join(dir, "migrations");
-    mkdirSync(migrationsDir);
     dbPath = join(dir, "ainet.db");
     writeMigrationFiles(migrationsDir, {
       "0001_init.sql": "CREATE TABLE IF NOT EXISTS a (id TEXT PRIMARY KEY);",
@@ -1024,6 +1030,7 @@ describe("runStartupMigrations", () => {
   });
 
   it("throws and aborts startup when a migration fails, keeping earlier work", () => {
+    rmSync(migrationsDir, { recursive: true, force: true });
     writeMigrationFiles(migrationsDir, {
       "0001_init.sql": "CREATE TABLE IF NOT EXISTS a (id TEXT PRIMARY KEY);",
       "0002_broken.sql": "INSERT INTO missing_table VALUES (1);",
@@ -1056,7 +1063,6 @@ describe("readMigrationStatus", () => {
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "ainet-readstatus-"));
     migrationsDir = join(dir, "migrations");
-    mkdirSync(migrationsDir);
     dbPath = join(dir, "ainet.db");
     writeMigrationFiles(migrationsDir, {
       "0001_init.sql": "CREATE TABLE IF NOT EXISTS a (id TEXT PRIMARY KEY);",

@@ -99,6 +99,8 @@ export const listTasksQuerySchema = withPagination(
   z.object({
     status: taskStatusSchema.optional(),
     q: z.string().optional(),
+    cursor: z.string().optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
   }),
 ).merge(sortSchema(["createdAt"], "createdAt:desc"));
 

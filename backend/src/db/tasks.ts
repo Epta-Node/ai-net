@@ -2,7 +2,7 @@ import Database from "better-sqlite3";
 import path from "path";
 import type { Task, TaskStatus } from "../types/task";
 import type { QualityScoreRecord } from "../services/qualityScorer.types";
-import { ValidationError } from "../errors";
+import { AppError, ValidationError } from "../errors";
 import { createLogger } from "../utils/logger";
 import { migrateToLatest } from "./migrator";
 import { createPool, type SqlitePool } from "./pool";
@@ -360,11 +360,10 @@ export function createTaskDb(db: Database.Database): TaskDb {
 
       if (options.cursor) {
         const payload = decodeCursor(options.cursor);
-        if (payload?.createdAt && payload?.id) {
-          // Compound keyset prevents instability when timestamps collide
-          cursorCondition = `AND (createdAt ${keyOp} ? OR (createdAt = ? AND id ${keyOp} ?))`;
-          cursorParams.push(payload.createdAt, payload.createdAt, payload.id);
-        }
+        if (!payload) throw new AppError("Invalid cursor", 400, "INVALID_CURSOR");
+        // Compound keyset prevents instability when timestamps collide
+        cursorCondition = `AND (createdAt ${keyOp} ? OR (createdAt = ? AND id ${keyOp} ?))`;
+        cursorParams.push(payload.createdAt, payload.createdAt, payload.id);
       }
 
       const whereClause = conditions.join(" AND ");

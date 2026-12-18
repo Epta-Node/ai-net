@@ -17,13 +17,13 @@ beforeAll(() => {
       status          TEXT NOT NULL DEFAULT 'queued',
       dagJson         TEXT NOT NULL DEFAULT '[]',
       createdAt       TEXT NOT NULL,
-      updatedAt       TEXT NOT NULL
+      updatedAt       TEXT NOT NULL,
+      idempotencyKey  TEXT
     )
   `);
   // Override getTaskDb to return the in-memory db
-  jest
-    .spyOn(require("../src/db/tasks"), "getTaskDb")
-    .mockReturnValue(inMemoryDb);
+  const taskDbModule = jest.requireActual<typeof import("../src/db/tasks")>("../src/db/tasks");
+  jest.spyOn(taskDbModule, "getTaskDb").mockReturnValue(inMemoryDb);
   jest.useFakeTimers();
 });
 
@@ -142,6 +142,7 @@ describe("POST /api/tasks", () => {
     const getRes = await request(app.httpServer)
       .get(`/api/tasks/${taskId}`)
       .set("walletpublickey", WALLET);
+    // eslint-disable-next-line no-control-regex
     expect(getRes.body.prompt).not.toMatch(/[\x00-\x08\x0E-\x1F]/);
   });
 });
@@ -598,9 +599,11 @@ describe("POST /api/tasks — daily quota enforcement", () => {
     jest.resetModules();
 
     // Re-spy on getTaskDb so the fresh module uses our in-memory DB
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
     const taskDbModule = require("../src/db/tasks");
     jest.spyOn(taskDbModule, "getTaskDb").mockReturnValue(inMemoryDb);
 
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
     const { createApp: freshCreateApp } = require("../src/api");
     const freshApp = freshCreateApp();
 

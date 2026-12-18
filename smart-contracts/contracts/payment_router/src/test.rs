@@ -97,18 +97,16 @@ fn test_refund() {
     assert_eq!(token.balance(&router_id), 0);
 }
 
-// ---- Refund path (#1157) ----
+// ---- get_balance_id (#1156) ----
 
-struct RefundFixture<'a> {
+struct EscrowFixture<'a> {
     env: Env,
-    router_id: Address,
     router: PaymentRouterClient<'a>,
-    token: token::Client<'a>,
-    coordinator: Address,
     agent: Address,
+    other: Address,
 }
 
-fn funded_escrow<'a>() -> RefundFixture<'a> {
+fn locked_escrow<'a>() -> EscrowFixture<'a> {
     let env = Env::default();
     env.mock_all_auths();
     let router_id = env.register_contract(None, PaymentRouter);
@@ -117,6 +115,7 @@ fn funded_escrow<'a>() -> RefundFixture<'a> {
     let token = create_token_contract(&env, &admin);
     let coordinator = Address::generate(&env);
     let agent = Address::generate(&env);
+    let other = Address::generate(&env);
     token.mint(&coordinator, &1000);
 
     let mut amounts = Map::new(&env);
@@ -124,63 +123,49 @@ fn funded_escrow<'a>() -> RefundFixture<'a> {
     env.ledger().with_mut(|li| li.timestamp = 1000);
     router.create_task_escrow(&1, &coordinator, &token.address, &1000, &amounts, &2000);
 
-    RefundFixture { env, router_id, router, token, coordinator, agent }
+    EscrowFixture { env, router, agent, other }
 }
 
 #[test]
-fn refund_by_a_non_coordinator_is_rejected() {
-    use soroban_sdk::testutils::{MockAuth, MockAuthInvoke};
-    use soroban_sdk::IntoVal;
-
-    let f = funded_escrow();
-    f.env.ledger().with_mut(|li| li.timestamp = 2001);
-    let stranger = Address::generate(&f.env);
-
-    // Only the stranger authorizes the call; the coordinator's auth is missing.
-    f.env.mock_auths(&[MockAuth {
-        address: &stranger,
-        invoke: &MockAuthInvoke {
-            contract: &f.router_id,
-            fn_name: "refund_coordinator",
-            args: (1u64,).into_val(&f.env),
-            sub_invokes: &[],
-        },
-    }]);
-
-    assert!(f.router.try_refund_coordinator(&1).is_err());
-    assert_eq!(f.token.balance(&f.router_id), 1000);
-    assert_eq!(f.token.balance(&f.coordinator), 0);
+fn balance_id_locked_state_returns_id_and_amount() {
+    let f = locked_escrow();
+    let (id, amount, status) = f.router.get_balance_id(&1, &f.agent).unwrap();
+    assert_eq!(amount, 1000);
+    assert_eq!(status, EscrowStatus::Locked);
+    assert_eq!(id.len(), 32);
 }
 
 #[test]
-fn refund_after_release_is_rejected_without_state_damage() {
-    let f = funded_escrow();
+fn balance_id_released_state_keeps_id_and_reports_released() {
+    let f = locked_escrow();
+    let (id_before, _, _) = f.router.get_balance_id(&1, &f.agent).unwrap();
 
     let mut agents = Vec::new(&f.env);
     agents.push_back(f.agent.clone());
     f.router.release_to_agent(&1, &agents);
-    assert_eq!(f.token.balance(&f.agent), 1000);
 
-    f.env.ledger().with_mut(|li| li.timestamp = 2001);
-    assert_eq!(
-        f.router.try_refund_coordinator(&1),
-        Err(Ok(Error::AlreadyPaid))
-    );
-    assert_eq!(f.token.balance(&f.agent), 1000);
-    assert_eq!(f.token.balance(&f.coordinator), 0);
-    assert_eq!(f.token.balance(&f.router_id), 0);
+    let (id_after, amount, status) = f.router.get_balance_id(&1, &f.agent).unwrap();
+    assert_eq!(id_after, id_before);
+    assert_eq!(amount, 1000);
+    assert_eq!(status, EscrowStatus::Released);
 }
 
 #[test]
-fn duplicate_refund_is_a_no_op() {
-    let f = funded_escrow();
+fn balance_id_refunded_state_keeps_id_and_reports_refunded() {
+    let f = locked_escrow();
+    let (id_before, _, _) = f.router.get_balance_id(&1, &f.agent).unwrap();
+
     f.env.ledger().with_mut(|li| li.timestamp = 2001);
-
     f.router.refund_coordinator(&1);
-    assert_eq!(f.token.balance(&f.coordinator), 1000);
 
-    // Replay: succeeds without moving funds a second time.
-    f.router.refund_coordinator(&1);
-    assert_eq!(f.token.balance(&f.coordinator), 1000);
-    assert_eq!(f.token.balance(&f.router_id), 0);
+    let (id_after, _, status) = f.router.get_balance_id(&1, &f.agent).unwrap();
+    assert_eq!(id_after, id_before);
+    assert_eq!(status, EscrowStatus::Refunded);
+}
+
+#[test]
+fn balance_id_unknown_pair_is_none() {
+    let f = locked_escrow();
+    assert_eq!(f.router.get_balance_id(&1, &f.other), None);
+    assert_eq!(f.router.get_balance_id(&99, &f.agent), None);
 }

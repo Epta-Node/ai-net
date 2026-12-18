@@ -104,8 +104,26 @@ export function createV1TasksRouter(
   // GET /api/tasks — v1 format
   tasksRouter.get("/", validate({ query: listTasksQuerySchema }), (req: Request, res: Response): void => {
     const walletPublicKey = (req.headers["walletpublickey"] as string) ?? "";
-    const { page, pageSize, status, sort, q } = req.query as unknown as z.infer<typeof listTasksQuerySchema>;
+    const { page, pageSize, status, sort, q, cursor, limit } = req.query as unknown as z.infer<typeof listTasksQuerySchema>;
     const db = createTaskDb(getTaskDb());
+    if (cursor !== undefined || limit !== undefined) {
+      const cursorPage = db.listCursor(walletPublicKey, {
+        cursor,
+        limit: limit ?? pageSize,
+        status,
+        sort,
+        q: q && q.length > 0 ? q : undefined,
+      });
+      const { total } = db.list(walletPublicKey, 1, 1, { status, sort, q });
+      res.json({
+        tasks: cursorPage.items,
+        total,
+        page,
+        pageSize: limit ?? pageSize,
+        nextCursor: cursorPage.nextCursor ?? null,
+      });
+      return;
+    }
     const { tasks, total } = db.list(walletPublicKey, page, pageSize, {
       status,
       sort,

@@ -57,9 +57,9 @@ export interface TaskStreamSubscription {
    */
   lastEventId?: number;
   /**
-   * Called when the server starts shutting down, before any connection is
-   * closed. Transports that need to notify clients (SSE sends a `close` event)
-   * provide this so their clients are not dropped silently.
+  * Called when the server starts shutting down, before any connection is
+  * closed. The transport should send its graceful shutdown notice and close
+  * the stream (SSE close event or WebSocket close frame).
    */
   onShutdown?: () => void;
   /**
@@ -187,25 +187,48 @@ export class TaskStreamHub {
    * `timeoutMs` (default 10s) for their streams to detach. Clients that still
    * have not detached when the deadline expires are force-closed.
    *
-   * Only subscribers with an `onShutdown` hook are waited on — transports
-   * without one (e.g. WebSockets, which the HTTP server closes itself) are not
-   * part of the SSE drain contract.
+  * Subscribers are asked to close through their transport-specific hook and
+  * remain attached until the close event arrives or the drain deadline passes.
    */
   shutdown(timeoutMs: number = SSE_SHUTDOWN_DRAIN_TIMEOUT_MS): Promise<void> {
     if (this.shutdownPromise) return this.shutdownPromise;
-    this.shuttingDown = true;
+    this.stopAccepting();
     this.shutdownPromise = this.drainSubscribers(timeoutMs);
     return this.shutdownPromise;
+  }
+
+  /** Reject new SSE subscriptions and WebSocket upgrades immediately. */
+  stopAccepting(): void {
+    this.shuttingDown = true;
+  }
+
+  get isShuttingDown(): boolean {
+    return this.shuttingDown;
+  }
+
+  /** Task channels with at least one currently connected stream. */
+  activeTaskIds(): string[] {
+    return [...this.subscribersByTask.keys()];
+  }
+
+  /** Number of currently attached stream clients across all task channels. */
+  activeSubscriberCount(): number {
+    let count = 0;
+    for (const subscribers of this.subscribersByTask.values()) count += subscribers.size;
+    return count;
   }
 
   private async drainSubscribers(timeoutMs: number): Promise<void> {
     const pending: Subscriber[] = [];
     for (const subscribers of this.subscribersByTask.values()) {
       for (const subscriber of subscribers.values()) {
-        if (!subscriber.onShutdown) continue;
+        if (!subscriber.onShutdown) {
+          this.detachSubscriber(subscriber.taskId, subscriber.id);
+          continue;
+        }
         pending.push(subscriber);
         try {
-          subscriber.onShutdown();
+          subscriber.onShutdown?.();
         } catch {
           // A broken client must not prevent the rest from being notified.
         }

@@ -37,6 +37,42 @@ describe("TaskQueue / WorkerPool (#1008)", () => {
     }
   });
 
+  it("re-queues exactly at leaseExpiry and preserves the original priority", () => {
+    const q = new TaskQueue({ dbPath: ":memory:" });
+    q.enqueue("priority-job", 3);
+    const leased = q.lease("w1", 1_000)!;
+    const expiry = new Date(leased.leaseExpiry!);
+
+    expect(q.requeueExpiredLeases(new Date(expiry.getTime() - 1))).toBe(0);
+    expect(q.requeueExpiredLeases(expiry)).toBe(1);
+    const requeued = q.getJob(leased.id);
+    expect(requeued).toMatchObject({ status: "pending", priority: 3, leasedAt: null, leasedBy: null, leaseExpiry: null });
+    q.close();
+  });
+
+  it("never re-queues a job that has already completed", () => {
+    const q = new TaskQueue({ dbPath: ":memory:" });
+    q.enqueue("completed-job", 2);
+    const leased = q.lease("w1", 1_000)!;
+    expect(q.complete(leased.id)).toBe(true);
+
+    expect(q.requeueExpiredLeases(new Date(Date.now() + 10_000))).toBe(0);
+    expect(q.getJob(leased.id)?.status).toBe("completed");
+    q.close();
+  });
+
+  it("makes repeated watchdog passes idempotent for an expired lease", () => {
+    const q = new TaskQueue({ dbPath: ":memory:" });
+    q.enqueue("once-only", 1);
+    const leased = q.lease("w1", 1_000)!;
+    const expiry = new Date(leased.leaseExpiry!);
+
+    expect(q.requeueExpiredLeases(expiry)).toBe(1);
+    expect(q.requeueExpiredLeases(expiry)).toBe(0);
+    expect(q.getJob(leased.id)).toMatchObject({ status: "pending", priority: 1 });
+    q.close();
+  });
+
   it("WorkerPool with WORKER_CONCURRENCY=2 never executes more than 2 jobs concurrently", async () => {
     const q = new TaskQueue({ dbPath: ":memory:" });
     for (let i = 0; i < 6; i++) q.enqueue(`t${i}`, 2);

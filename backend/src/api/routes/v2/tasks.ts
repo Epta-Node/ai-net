@@ -175,6 +175,7 @@ export function createV2TasksRouter(
       res.json({
         data: {
           items: page.items,
+          nextCursor: page.nextCursor ?? null,
           pagination: {
             limit,
             nextCursor: page.nextCursor ?? null,
@@ -189,9 +190,13 @@ export function createV2TasksRouter(
         },
         _links: {
           self: `/api/tasks`,
-          ...(page.nextCursor
-            ? { next: `/api/tasks?cursor=${encodeURIComponent(page.nextCursor)}&limit=${limit}` }
-            : {}),
+          ...(page.nextCursor ? { next: (() => {
+            const query = new URLSearchParams({ limit: String(limit), cursor: page.nextCursor! });
+            if (status) query.set("status", status);
+            if (sort) query.set("sort", sort);
+            if (q) query.set("q", q);
+            return `/api/tasks?${query}`;
+          })() } : {}),
         },
       });
       return;

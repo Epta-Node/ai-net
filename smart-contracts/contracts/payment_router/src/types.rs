@@ -14,6 +14,17 @@ pub struct Escrow {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum DataKey {
     Escrow(u64), // Task ID
-    /// Set once an escrow has been refunded (#1157), so replays are no-ops.
-    Refunded(u64),
+    /// Amount originally locked for `(task_id, node)` (#1156); never zeroed on release.
+    Lock(u64, Address),
+    /// Lifecycle status of a task's escrow (#1156).
+    Status(u64),
+}
+
+/// Escrow lifecycle as seen by off-chain reconciliation (#1156).
+#[contracttype]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum EscrowStatus {
+    Locked = 0,
+    Released = 1,
+    Refunded = 2,
 }

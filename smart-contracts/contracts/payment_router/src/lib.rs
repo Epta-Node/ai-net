@@ -7,10 +7,11 @@ mod types;
 mod test;
 
 use errors::Error;
-use types::{DataKey, Escrow};
+pub use types::{DataKey, Escrow, EscrowStatus};
 
+use soroban_sdk::xdr::ToXdr;
 use soroban_sdk::{
-    contract, contractimpl, symbol_short, token, Address, Env, Map, Symbol, Vec,
+    contract, contractimpl, symbol_short, token, Address, Bytes, BytesN, Env, Map, Symbol, Vec,
 };
 
 #[contract]
@@ -54,6 +55,14 @@ impl PaymentRouter {
             deadline,
         };
 
+        for (node, amount) in escrow.amounts.iter() {
+            env.storage()
+                .persistent()
+                .set(&DataKey::Lock(task_id, node), &amount);
+        }
+        env.storage()
+            .persistent()
+            .set(&DataKey::Status(task_id), &EscrowStatus::Locked);
         env.storage().persistent().set(&key, &escrow);
 
         env.events().publish(
@@ -92,6 +101,12 @@ impl PaymentRouter {
                     );
                 }
             }
+        }
+
+        if escrow.amounts.iter().all(|(_, amount)| amount == 0) {
+            env.storage()
+                .persistent()
+                .set(&DataKey::Status(task_id), &EscrowStatus::Released);
         }
 
         env.storage().persistent().set(&key, &escrow);
@@ -137,7 +152,7 @@ impl PaymentRouter {
         env.storage().persistent().set(&key, &escrow);
         env.storage()
             .persistent()
-            .set(&DataKey::Refunded(task_id), &true);
+            .set(&DataKey::Status(task_id), &EscrowStatus::Refunded);
 
         env.events().publish(
             (symbol_short!("Escrow"), symbol_short!("Refunded")),
@@ -145,5 +160,34 @@ impl PaymentRouter {
         );
 
         Ok(())
+    }
+
+    /// Look up the escrow balance for a `(task_id, node_id)` pair (#1156).
+    ///
+    /// Returns `(balance_id, locked_amount, status)`, or `None` for an unknown
+    /// pair. `balance_id` is `sha256(task_id_be || node_xdr)`, so it is stable
+    /// and stays the same after release or refund; `locked_amount` is what was
+    /// originally locked for the node.
+    pub fn get_balance_id(
+        env: Env,
+        task_id: u64,
+        node_id: Address,
+    ) -> Option<(BytesN<32>, i128, EscrowStatus)> {
+        let amount: i128 = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Lock(task_id, node_id.clone()))?;
+        let status: EscrowStatus = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Status(task_id))
+            .unwrap_or(EscrowStatus::Locked);
+
+        let mut preimage = Bytes::new(&env);
+        preimage.extend_from_array(&task_id.to_be_bytes());
+        preimage.append(&node_id.to_xdr(&env));
+        let id: BytesN<32> = env.crypto().sha256(&preimage).into();
+
+        Some((id, amount, status))
     }
 }
