@@ -1,8 +1,18 @@
 import type { DAGNode } from "../types/task";
+import { topoSort, CycleDetectedError } from "./topoSort";
+import { validateDAG, type DAGLimits, DAGTooLargeError } from "./dagValidator";
+import { getConfig } from "../config";
+import { createLogger } from "../utils/logger";
+
+const log = createLogger({ module: "coordinator:decompose" });
 
 /**
  * Deterministically decomposes a prompt into a DAG of agent nodes.
  * No external calls — pure heuristic for now.
+ *
+ * Validates the resulting DAG against:
+ *  - Cycle detection (throws CycleDetectedError if cyclic)
+ *  - Size limits (nodes, edges, depth; throws DAGTooLargeError if exceeded)
  */
 export function decompose(taskId: string, prompt: string): DAGNode[] {
   const lower = prompt.toLowerCase();
@@ -62,5 +72,27 @@ export function decompose(taskId: string, prompt: string): DAGNode[] {
     dependencies: deps.length ? deps : ["node_research"],
   });
 
-  return nodes;
+  // Validate the DAG before returning
+  try {
+    topoSort(nodes);
+  } catch (err) {
+    if (err instanceof CycleDetectedError) {
+      log.error(
+        { taskId, cycleNodes: err.nodeIds },
+        "Decomposition yielded cyclic DAG"
+      );
+      throw err;
+    }
+    throw err;
+  }
+
+  const config = getConfig();
+  const limits: DAGLimits = {
+    maxNodes: config.DAG_MAX_NODES,
+    maxEdges: config.DAG_MAX_EDGES,
+    maxDepth: config.DAG_MAX_DEPTH,
+    trimMode: config.DAG_TRIM_MODE,
+  };
+
+  return validateDAG(nodes, limits);
 }
