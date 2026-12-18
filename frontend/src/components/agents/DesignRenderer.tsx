@@ -174,6 +174,10 @@ const DesignRenderer: React.FC<Props> = ({ result, searchQuery }) => {
                   <img
                     src={img.url}
                     alt={img.alt || img.title || t('a11y.designOutput', { index: idx + 1 })}
+                    width={220}
+                    height={160}
+                    loading="lazy"
+                    decoding="async"
                     style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                   />
                   <div
