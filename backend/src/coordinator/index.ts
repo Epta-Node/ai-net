@@ -64,3 +64,7 @@ export function decompose(taskId: string, prompt: string): DAGNode[] {
 
   return nodes;
 }
+
+// Re-export errors for convenience
+export { CycleDetectedError } from './topoSort';
+export { DAGTooLargeError, type DAGLimits } from './dagValidator';
