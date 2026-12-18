@@ -7,6 +7,7 @@ import {
 import type { PaymentDb, PaymentRecord, PaymentStatus } from "../src/db/index";
 import { getConfig } from "../src/config";
 import { createLogger } from "../src/utils/logger";
+import { makePaymentRecord } from "../src/test-utils";
 
 jest.mock("@stellar/stellar-sdk");
 jest.mock("../src/utils/logger", () => ({
@@ -146,10 +147,10 @@ describe("PaymentService.release", () => {
   beforeEach(() => { jest.clearAllMocks(); });
 
   it("returns tx hash and sets status=released", async () => {
-    const db = makeDb({
+    const db = makeDb(makePaymentRecord({
       taskId: "t1", nodeId: "n1", balanceId: "bal-123",
       status: "locked", amountStroops: 100n, txHash: null,
-    });
+    }));
     const svc = new PaymentService(db);
     const kp = StellarSdk.Keypair.fromSecret("SABC");
 
@@ -159,10 +160,10 @@ describe("PaymentService.release", () => {
   });
 
   it("is idempotent — second call returns same hash without new Stellar tx", async () => {
-    const db = makeDb({
+    const db = makeDb(makePaymentRecord({
       taskId: "t1", nodeId: "n1", balanceId: "bal-123",
       status: "released", amountStroops: 100n, txHash: "existing-hash",
-    });
+    }));
     const svc = new PaymentService(db);
     const kp = StellarSdk.Keypair.fromSecret("SABC");
 
@@ -189,20 +190,20 @@ describe("PaymentService.refund", () => {
   beforeEach(() => { jest.clearAllMocks(); });
 
   it("throws PaymentAlreadyReleasedError if already released", async () => {
-    const db = makeDb({
+    const db = makeDb(makePaymentRecord({
       taskId: "t1", nodeId: "n1", balanceId: "bal-123",
       status: "released", amountStroops: 100n, txHash: "some-hash",
-    });
+    }));
     const svc = new PaymentService(db);
     const kp = StellarSdk.Keypair.fromSecret("SABC");
     await expect(svc.refund("t1", "n1", kp)).rejects.toThrow(PaymentAlreadyReleasedError);
   });
 
   it("refunds a locked balance and records status=refunded", async () => {
-    const db = makeDb({
+    const db = makeDb(makePaymentRecord({
       taskId: "t1", nodeId: "n1", balanceId: "bal-123",
       status: "locked", amountStroops: 100n, txHash: null,
-    });
+    }));
     const svc = new PaymentService(db);
     const kp = StellarSdk.Keypair.fromSecret("SABC");
     const hash = await svc.refund("t1", "n1", kp);
@@ -218,10 +219,10 @@ describe("PaymentService.getPaymentStatus", () => {
   });
 
   it("returns the current record", () => {
-    const record: PaymentRecord = {
+    const record = makePaymentRecord({
       taskId: "t1", nodeId: "n1", balanceId: "bal-x",
       status: "locked", amountStroops: 50n, txHash: null,
-    };
+    });
     const svc = new PaymentService(makeDb(record));
     expect(svc.getPaymentStatus("t1", "n1")).toMatchObject({ status: "locked" });
   });

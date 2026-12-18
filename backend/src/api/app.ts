@@ -58,6 +58,9 @@ import { requestId } from './middleware/requestId';
 import { requestLogger } from './middleware/requestLogger';
 import { versioningMiddleware } from './middleware/versioning';
 import { timeoutBudget } from './middleware/timeoutBudget';
+import { securityHeadersMiddleware } from './middleware/securityHeaders';
+import { createBodySizeLimitMiddleware } from './middleware/bodySizeLimit';
+import { idempotencyMiddleware } from './middleware/idempotency';
 import { getOpenapiJson, getOpenapiYaml, openapiSpec, swaggerUiOptions } from './docs';
 import { createCostRouter } from './routes/costs';
 import { createAgentWatchdogRouter } from './routes/agentWatchdog';
@@ -71,6 +74,8 @@ import { createVersionsRouter } from './routes/versions';
 import { createV1TasksRouter } from './routes/v1/tasks';
 import { createV2TasksRouter } from './routes/v2/tasks';
 import { createAuthRouter } from './routes/auth';
+import { auditRouter } from './routes/audit';
+import { exportRouter } from './routes/export';
 import { type AuthService } from '../services/auth';
 import { createLogger } from '../utils/logger';
 import { ValidationError, UnauthorizedError, NotFoundError, AppError } from '../errors';
@@ -168,12 +173,7 @@ export function createApp(opts: AppOptions = {}): {
   // the ones the body parser, CORS preflight and rate limiter answer (#922).
   app.use(versioningMiddleware);
   app.use(express.json());
-  app.use((_req, res, next) => {
-    if (config.NODE_ENV === 'production') {
-      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
-    }
-    next();
-  });
+  app.use(securityHeadersMiddleware);
   // Pass `app` so `Access-Control-Allow-Methods` is derived from the routes
   // that actually get registered below, rather than a hand-maintained list
   // (issue #659). The derivation is per-request, so the mount order here is
@@ -341,7 +341,8 @@ export function createApp(opts: AppOptions = {}): {
   app.use('/api', publicLimiter.middleware, createCostRouter());
 
   // ── Auth routes ────────────────────────────────────────────────────────────
-  app.use('/api/auth', createAuthRouter(opts.authService));
+  const bodySizeLimits = createBodySizeLimitMiddleware();
+  app.use('/api/auth', bodySizeLimits.auth, createAuthRouter(opts.authService));
 
   // ── Agent routes ───────────────────────────────────────────────────────────
   // Public reads use the public limiter; registration uses the stricter
@@ -425,7 +426,7 @@ export function createApp(opts: AppOptions = {}): {
   // are published on the returned handle for the OpenAPI parity test to
   // introspect. Semantics are unchanged: 1.x → v1, everything else → v2.
   app.use('/api/tasks', timeoutBudget('llm_submit', { methods: ['POST'] }));
-  app.use('/api/tasks', authedLimiter.middleware, (req, res, next) => {
+  app.use('/api/tasks', bodySizeLimits.taskPrompt, authedLimiter.middleware, (req, res, next) => {
     const apiVersion = res.locals.apiVersion || '1.0';
     if (apiVersion.startsWith('1.')) {
       return v1TasksRouter(req, res, next);
