@@ -17,6 +17,7 @@
  * network or disk access.
  */
 import type Database from 'better-sqlite3';
+import { createHash } from 'crypto';
 import { summarizeCircuitBreakers, type CircuitBreakerSummary } from './circuitBreaker.js';
 import { getDatabaseMetrics, type DatabaseMetricsSnapshot } from '../db/metrics.js';
 import { deepHealthMetricsRegistry, millisToSeconds } from './deepHealthMetrics.js';
@@ -30,6 +31,10 @@ export interface DependencyResult {
   critical: boolean;
   latencyMs: number;
   detail: string;
+  /** Direct provider ping status, distinct from dependency/breaker status. */
+  probeStatus?: 'ok' | 'unreachable' | 'timeout';
+  /** Flat probe status for consumers that need provider reachability only. */
+  venice?: 'ok' | 'unreachable' | 'timeout';
   [extra: string]: unknown;
 }
 
@@ -74,6 +79,25 @@ export const VENICE_BREAKER = 'venice';
 export const HORIZON_BREAKER = 'stellar-horizon';
 
 const VENICE_TIMEOUT_MS = 3_000;
+const VENICE_CACHE_TTL_MS = 30_000;
+
+type VenicePing = (apiKey: string, timeoutMs: number) => Promise<void>;
+type VenicePingResult = {
+  venice: 'ok' | 'unreachable' | 'timeout';
+  detail: string;
+  latencyMs: number;
+};
+interface VeniceCacheEntry {
+  expiresAt: number;
+  result?: VenicePingResult;
+  pending?: Promise<VenicePingResult>;
+}
+let venicePingCache = new WeakMap<VenicePing, Map<string, VeniceCacheEntry>>();
+
+/** Clear probe cache for deterministic tests and explicit operational resets. */
+export function clearVenicePingCache(): void {
+  venicePingCache = new WeakMap();
+}
 
 /** Queue depth counts work still waiting to run: pending plus retriable failures. */
 export function queueDepthOf(stats: QueueStats): number {
@@ -151,30 +175,68 @@ function combine(
   return { status: 'ok', detail: probeDetail };
 }
 
-async function checkVenice(deps: Required<DeepHealthDeps>): Promise<DependencyResult> {
-  const start = deps.now();
-  let probe: { reachable: boolean; detail: string };
-  try {
-    await deps.pingVenice(deps.veniceApiKey, VENICE_TIMEOUT_MS);
-    probe = { reachable: true, detail: 'reachable' };
-  } catch (err) {
-    const name = err instanceof Error ? err.name : '';
-    probe = {
-      reachable: false,
-      detail: name === 'AbortError' ? `timed out after ${VENICE_TIMEOUT_MS}ms` : 'unreachable',
-    };
+async function pingVeniceCached(deps: Required<DeepHealthDeps>): Promise<VenicePingResult> {
+  const ping = deps.pingVenice;
+  const key = createHash('sha256').update(deps.veniceApiKey).digest('hex');
+  let byKey = venicePingCache.get(ping);
+  if (!byKey) {
+    byKey = new Map();
+    venicePingCache.set(ping, byKey);
   }
-  const latencyMs = Math.max(0, deps.now() - start);
+  const existing = byKey.get(key);
+  if (existing && existing.expiresAt > deps.now()) {
+    if (existing.result) return existing.result;
+    if (existing.pending) return existing.pending;
+  }
+
+  const entry: VeniceCacheEntry = { expiresAt: Number.POSITIVE_INFINITY };
+  const startedAt = deps.now();
+  entry.pending = (async () => {
+    let result: VenicePingResult;
+    let timeout: NodeJS.Timeout | undefined;
+    try {
+      await Promise.race([
+        ping(deps.veniceApiKey, VENICE_TIMEOUT_MS),
+        new Promise<never>((_resolve, reject) => {
+          timeout = setTimeout(() => {
+            const error = new Error('Venice health probe timed out');
+            error.name = 'AbortError';
+            reject(error);
+          }, VENICE_TIMEOUT_MS);
+        }),
+      ]);
+      result = { venice: 'ok', detail: 'reachable', latencyMs: Math.max(0, deps.now() - startedAt) };
+    } catch (err) {
+      const isTimeout = err instanceof Error && err.name === 'AbortError';
+      result = {
+        venice: isTimeout ? 'timeout' : 'unreachable',
+        detail: isTimeout ? `timed out after ${VENICE_TIMEOUT_MS}ms` : 'unreachable',
+        latencyMs: Math.max(0, deps.now() - startedAt),
+      };
+    } finally {
+      if (timeout) clearTimeout(timeout);
+    }
+    entry.result = result;
+    entry.expiresAt = deps.now() + VENICE_CACHE_TTL_MS;
+    entry.pending = undefined;
+    return result;
+  })();
+  byKey.set(key, entry);
+  return entry.pending!;
+}
+
+async function checkVenice(deps: Required<DeepHealthDeps>): Promise<DependencyResult> {
+  const probe = await pingVeniceCached(deps);
+  const reachable = probe.venice === 'ok';
   const breaker = deps.getBreaker(VENICE_BREAKER);
   const breakerStatus = breakerView(breaker);
-  const breakerResult = combine(probe.reachable, probe.detail, breaker);
+  const breakerResult = combine(reachable, probe.detail, breaker);
   return {
     ...breakerResult,
-    // A direct connectivity failure degrades the dependency. An OPEN breaker
-    // remains a failure because callers are actively being rejected by it.
-    status: !probe.reachable && breaker?.state !== 'OPEN' ? 'degraded' : breakerResult.status,
     critical: true,
-    latencyMs,
+    latencyMs: probe.latencyMs,
+    probeStatus: probe.venice,
+    venice: probe.venice,
     breaker: breakerStatus,
     lastSuccessAt: breakerStatus?.lastSuccessAt ?? null,
   };

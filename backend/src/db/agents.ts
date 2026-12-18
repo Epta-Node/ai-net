@@ -5,7 +5,7 @@ import { migrateToLatest } from "./migrator";
 import type { ReputationBreakdown } from "../services/qualityScorer.types";
 import { createPool, type SqlitePool } from "./pool";
 import { decodeCursor, encodeCursor, type CursorPage } from "./cursor";
-import { ValidationError } from "../errors";
+import { AppError, ValidationError } from "../errors";
 import { createErrorRegistryStore, getErrorDb } from "./errorRegistry";
 import { safeJsonArray } from "../utils/safeJson";
 
@@ -372,13 +372,10 @@ export function createAgentDb(db: Database.Database): AgentDb {
 
       if (options.cursor !== undefined) {
         const payload = decodeCursor(options.cursor);
-        if (!payload || typeof payload.lastSeenAt !== "string" || !payload.lastSeenAt ||
-            typeof payload.id !== "string" || !payload.id) {
-          throw new ValidationError("Invalid agent cursor");
-        }
+        if (!payload) throw new AppError("Invalid cursor", 400, "INVALID_CURSOR");
         // Compound keyset: rows that come after (lastSeenAt DESC, id DESC)
         cursorCondition = "AND (lastSeenAt < ? OR (lastSeenAt = ? AND id < ?))";
-        cursorParams.push(payload.lastSeenAt, payload.lastSeenAt, payload.id);
+        cursorParams.push(payload.createdAt, payload.createdAt, payload.id);
       }
 
       const whereClause = conditions.join(" AND ");
@@ -393,7 +390,13 @@ export function createAgentDb(db: Database.Database): AgentDb {
            ORDER BY lastSeenAt DESC, id DESC
            LIMIT ?`,
         )
-        .all(...params, ...cursorParams, limit + 1) as Array<Omit<AgentRecord, "capabilities"> & { capabilities: string }>;
+        .all(...params, ...cursorParams, limit + 1) as Array<
+          Omit<AgentRecord, "capabilities"> & {
+            capabilities: string;
+            reputation_score?: number;
+            reputation_updated_at?: string;
+          }
+        >;
 
       const hasMore = rows.length > limit;
       const pageRows = hasMore ? rows.slice(0, limit) : rows;
@@ -413,7 +416,7 @@ export function createAgentDb(db: Database.Database): AgentDb {
       const result: CursorPage<AgentRecord> = { items: agents };
       if (hasMore) {
         const last = pageRows[pageRows.length - 1];
-        result.nextCursor = encodeCursor({ lastSeenAt: last.lastSeenAt, id: last.id });
+        result.nextCursor = encodeCursor({ createdAt: last.lastSeenAt, id: last.id });
       }
       return result;
     },
