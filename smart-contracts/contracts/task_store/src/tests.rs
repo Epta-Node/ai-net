@@ -1395,3 +1395,77 @@ mod ttl_cleanup_tests {
         );
     }
 }
+
+// ── Event versioning rules (#1155) ───────────────────────────────────────────
+
+#[test]
+fn event_versions_never_decrease_across_a_lifecycle() {
+    let f = fixture();
+    let id = task_id(&f, 1);
+    create(&f, &id, &f.submitter, 1_000);
+    let created: LifecycleTaskCreatedEvent = f.env.events().all().get(0).unwrap().2.into_val(&f.env);
+
+    f.client
+        .update_status(&id, &TaskStatus::Queued, &f.submitter);
+    let queued: LifecycleStatusChangedEvent =
+        f.env.events().all().get(0).unwrap().2.into_val(&f.env);
+    f.client
+        .update_status(&id, &TaskStatus::Assigned, &f.submitter);
+    let assigned: LifecycleStatusChangedEvent =
+        f.env.events().all().get(0).unwrap().2.into_val(&f.env);
+
+    // The event schema version is monotonic: later events are never older.
+    assert!(created.version >= 1);
+    assert!(queued.version >= created.version);
+    assert!(assigned.version >= queued.version);
+    assert_eq!(assigned.version, TASK_LIFECYCLE_EVENT_VERSION);
+    // The per-task record version strictly increases with each transition.
+    assert!(assigned.record_version > queued.record_version);
+}
+
+#[test]
+fn an_older_version_payload_is_still_read_by_the_current_reader() {
+    let f = fixture();
+    let id = task_id(&f, 1);
+    // A payload stamped with an earlier schema version than the current one.
+    let older = LifecycleStatusChangedEvent {
+        version: TASK_LIFECYCLE_EVENT_VERSION - 1,
+        task_id: id.clone(),
+        record_version: 2,
+        from_status: TaskStatus::Created,
+        to_status: TaskStatus::Queued,
+        updater: f.submitter.clone(),
+        updated_at: 1_700_000_000,
+    };
+
+    let encoded: soroban_sdk::Val = older.clone().into_val(&f.env);
+    let parsed: LifecycleStatusChangedEvent = encoded.into_val(&f.env);
+
+    assert_eq!(parsed, older);
+    assert!(parsed.version <= TASK_LIFECYCLE_EVENT_VERSION);
+}
+
+#[test]
+fn event_topic_names_are_locked() {
+    let f = fixture();
+    let id = task_id(&f, 1);
+    create(&f, &id, &f.submitter, 1_000);
+    f.client
+        .update_status(&id, &TaskStatus::Queued, &f.submitter);
+
+    // Topics are part of the public consumer contract: renaming one is a
+    // breaking change and must fail here.
+    let created_topics = (symbol_short!("task_life"), symbol_short!("created"));
+    let status_topics = (symbol_short!("task_life"), symbol_short!("status"));
+
+    let events = f.env.events().all();
+    assert_eq!(events.get(0).unwrap().1, status_topics.into_val(&f.env));
+
+    let g = fixture();
+    let gid = task_id(&g, 2);
+    create(&g, &gid, &g.submitter, 1_000);
+    assert_eq!(
+        g.env.events().all().get(0).unwrap().1,
+        created_topics.into_val(&g.env)
+    );
+}
