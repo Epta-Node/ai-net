@@ -57,6 +57,8 @@ mod types;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod transition_tests;
 
 pub use types::{
     CleanupResult, CoordinatorSetEvent, DataKey, Error, LifecycleStatusChangedEvent,
