@@ -37,6 +37,8 @@ export type DAGPreviewProps = {
   /** Controlled selection — when omitted the canvas manages selection itself. */
   selectedNodeId?: string | null;
   onNodeSelect?: (nodeId: string | null) => void;
+  /** Render the graph for inspection without exposing editing interactions. */
+  readOnly?: boolean;
 };
 
 /**
@@ -58,6 +60,7 @@ export interface PreviewNodeData {
   onDragStart?: (nodeId: string, e: React.DragEvent) => void;
   /** Drop callback for node repositioning/reordering. */
   onNodeDrop?: (draggedNodeId: string, targetNodeId: string) => void;
+  readOnly?: boolean;
 }
 
 /** Normalise caller-supplied status strings to the four rendered states. */
@@ -190,8 +193,8 @@ function PreviewNode({ id, data, selected }: NodeProps<PreviewNodeData>) {
       style={{ '--node-accent': accentColor } as React.CSSProperties}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      onDragOver={handleDragOver}
-      onDrop={handleDrop}
+      onDragOver={data.readOnly ? undefined : handleDragOver}
+      onDrop={data.readOnly ? undefined : handleDrop}
       // aria-selected is not allowed on a generic element (#1024); a named
       // group with aria-current conveys the same selection state validly.
       role="group"
@@ -203,8 +206,8 @@ function PreviewNode({ id, data, selected }: NodeProps<PreviewNodeData>) {
       <div
         className={styles.dragHandle}
         data-testid={`dag-drag-handle-${id}`}
-        draggable
-        onDragStart={handleDragStart}
+        draggable={!data.readOnly}
+        onDragStart={data.readOnly ? undefined : handleDragStart}
         // Pointer-only affordance with no keyboard equivalent: hidden from
         // assistive tech rather than announced as an unusable control (#1024).
         aria-hidden="true"
@@ -401,9 +404,10 @@ interface InnerProps {
   liveStatuses?: Record<string, string>;
   controlledSelectedId?: string | null;
   onNodeSelect?: (nodeId: string | null) => void;
+  readOnly: boolean;
 }
 
-function DAGPreviewInner({ nodes, edges, liveStatuses, controlledSelectedId, onNodeSelect }: InnerProps) {
+function DAGPreviewInner({ nodes, edges, liveStatuses, controlledSelectedId, onNodeSelect, readOnly }: InnerProps) {
   const { t } = useTranslation();
   const [internalSelectedId, setInternalSelectedId] = useState<string | null>(null);
   const [customPositions, setCustomPositions] = useState<Record<string, { x: number; y: number }>>({});
@@ -502,16 +506,17 @@ function DAGPreviewInner({ nodes, edges, liveStatuses, controlledSelectedId, onN
             cost: ext.cost,
             status,
             selected: isSelected,
-            onDragStart: (id: string) => setDraggedNodeId(id),
-            onNodeDrop: handleNodeDrop,
+            onDragStart: readOnly ? undefined : (id: string) => setDraggedNodeId(id),
+            onNodeDrop: readOnly ? undefined : handleNodeDrop,
+            readOnly,
           },
           // Custom node positions are persisted in component state; defaults to topology layout
           position,
           selected: isSelected,
-          draggable: true,
+          draggable: !readOnly,
         };
       }),
-    [nodes, liveStatuses, selectedNodeId, positions, customPositions, handleNodeDrop],
+    [nodes, liveStatuses, selectedNodeId, positions, customPositions, handleNodeDrop, readOnly],
   );
 
   const flowEdges = useMemo<Edge[]>(
@@ -581,9 +586,9 @@ function DAGPreviewInner({ nodes, edges, liveStatuses, controlledSelectedId, onN
         nodes={flowNodes}
         edges={flowEdges}
         nodeTypes={nodeTypes}
-        onNodeClick={handleNodeClick}
-        onPaneClick={handlePaneClick}
-        onNodeDragStop={handleNodeDragStop}
+        onNodeClick={readOnly ? undefined : handleNodeClick}
+        onPaneClick={readOnly ? undefined : handlePaneClick}
+        onNodeDragStop={readOnly ? undefined : handleNodeDragStop}
         fitView
         fitViewOptions={{ padding: 0.25 }}
         connectionLineType={ConnectionLineType.SmoothStep}
@@ -594,7 +599,7 @@ function DAGPreviewInner({ nodes, edges, liveStatuses, controlledSelectedId, onN
         panOnDrag
         panOnScroll={false}
         nodesConnectable={false}
-        nodesDraggable={true}
+        nodesDraggable={!readOnly}
         preventScrolling
         // ── Attribution ─────────────────────────────────────────────────────
         attributionPosition="bottom-left"
@@ -643,7 +648,7 @@ function DAGPreviewInner({ nodes, edges, liveStatuses, controlledSelectedId, onN
 
 // ─── Public export (wrapped in Provider) ────────────────────────────────────
 
-export function DAGPreview({ dagPreview, liveStatuses, selectedNodeId, onNodeSelect }: DAGPreviewProps) {
+export function DAGPreview({ dagPreview, liveStatuses, selectedNodeId, onNodeSelect, readOnly = false }: DAGPreviewProps) {
   const { t } = useTranslation();
   const nodes = dagPreview?.nodes ?? [];
   const edges = dagPreview?.edges ?? [];
@@ -668,6 +673,7 @@ export function DAGPreview({ dagPreview, liveStatuses, selectedNodeId, onNodeSel
         liveStatuses={liveStatuses}
         controlledSelectedId={selectedNodeId}
         onNodeSelect={onNodeSelect}
+        readOnly={readOnly}
       />
     </ReactFlowProvider>
   );
