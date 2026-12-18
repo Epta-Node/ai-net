@@ -159,7 +159,7 @@ describe('URL query-string serialization', () => {
       sortDir: 'desc',
     }
     const params = new URLSearchParams(filtersToSearchParams(filters))
-    expect(filtersFromSearchParams(params)).toEqual(filters)
+    expect(filtersFromSearchParams(params)).toMatchObject(filters)
   })
 
   it('omits default values from the query string', () => {

@@ -11,7 +11,7 @@
  *       resets to '0' and loading becomes true before the new fetch resolves).
  */
 import { renderHook, act, waitFor } from '@testing-library/react'
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { useWalletBalance } from './useWalletBalance'
 
 const WALLET_A = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF'
@@ -27,6 +27,44 @@ const makeAccountResponse = (xlmBalance: string) => ({
 describe('useWalletBalance', () => {
   afterEach(() => {
     vi.restoreAllMocks()
+  })
+
+  it('keeps the last balance visible while refreshing and reports its age', async () => {
+    let resolveRefresh!: (response: Response) => void
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify(makeAccountResponse('12.0000000')), { status: 200 }))
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => { resolveRefresh = resolve }))
+    const { result } = renderHook(() => useWalletBalance(WALLET_A))
+
+    expect(result.current.isLoading).toBe(true)
+    expect(result.current.isRefreshing).toBe(false)
+    await waitFor(() => expect(result.current.balance).toBe('12.0000000'))
+    expect(result.current.updatedSecondsAgo).toBe(0)
+
+    act(() => result.current.refresh())
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+    expect(result.current.isLoading).toBe(false)
+    expect(result.current.isRefreshing).toBe(true)
+    expect(result.current.balance).toBe('12.0000000')
+
+    await act(async () => {
+      resolveRefresh(new Response(JSON.stringify(makeAccountResponse('15.0000000')), { status: 200 }))
+    })
+    expect(result.current.balance).toBe('15.0000000')
+    expect(result.current.isRefreshing).toBe(false)
+  })
+
+  it('retains a previously loaded balance after a failed refresh', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify(makeAccountResponse('12.0000000')), { status: 200 }))
+      .mockResolvedValueOnce(new Response('unavailable', { status: 503 }))
+    const { result } = renderHook(() => useWalletBalance(WALLET_A))
+    await waitFor(() => expect(result.current.balance).toBe('12.0000000'))
+    act(() => result.current.refresh())
+    await waitFor(() => expect(result.current.isRefreshing).toBe(false))
+    expect(result.current.balance).toBe('12.0000000')
+    expect(result.current.isLoading).toBe(false)
+    expect(result.current.error?.message).toMatch(/Horizon error: 503/)
   })
 
   it('fetches balance for the initial wallet key', async () => {
@@ -194,7 +232,7 @@ describe('useWalletBalance', () => {
     const { result } = renderHook(() => useWalletBalance(WALLET_A))
 
     await waitFor(() => expect(result.current.loading).toBe(false))
-    expect(result.current.error).toMatch(/Horizon error: 500/)
+    expect(result.current.error?.message).toMatch(/Horizon error: 500/)
   })
 
   it('polls at POLL_INTERVAL after initial fetch', async () => {
@@ -285,9 +323,10 @@ describe('useWalletBalance', () => {
       writable: true,
       configurable: true,
     })
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true })
 
     const { result } = renderHook(() =>
-      useWalletBalance({ publicKey: WALLET_A, pollIntervalMs: 5000, pauseWhenHidden: true })
+      useWalletBalance({ publicKey: WALLET_A, pollIntervalMs: 5000, pauseWhenHidden: true, pauseWhenNoActiveTask: false })
     )
 
     await waitFor(() => expect(result.current.isLoading).toBe(false))
@@ -307,6 +346,7 @@ describe('useWalletBalance', () => {
         writable: true,
         configurable: true,
       })
+      Object.defineProperty(document, 'hidden', { value: false, configurable: true })
       document.dispatchEvent(new Event('visibilitychange'))
     })
 

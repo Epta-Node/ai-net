@@ -539,3 +539,8 @@
 .reconnectActions .disconnectButton {
   margin-top: 0;
 }
+
+.refreshingIndicator {
+  color: var(--text-secondary);
+  opacity: 0.8;
+}
