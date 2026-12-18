@@ -416,3 +416,99 @@ fn invalid_escrow_amount_and_slash_config_are_rejected() {
         Err(Ok(Error::InvalidSlashAmount))
     );
 }
+
+// ---- Deadline boundaries (#1158) ----
+// Fixed fixtures: escrows are created at START (1_000_000), so the dispute
+// window closes at 1_172_800 (START + 48h). A dispute opened at START then has
+// an arbitration deadline of the same value.
+
+const WINDOW_END: u64 = 1_172_800;
+const ARBITRATION_END: u64 = 1_172_800;
+
+fn set_time(env: &Env, ts: u64) {
+    env.ledger().with_mut(|l| l.timestamp = ts);
+}
+
+#[test]
+fn open_dispute_one_second_before_window_end_succeeds() {
+    let t = setup();
+    t.escrow(1, 10 * XLM);
+    set_time(&t.env, WINDOW_END - 1);
+    assert_eq!(t.open(1).status, DisputeStatus::Open);
+}
+
+#[test]
+fn open_dispute_exactly_at_window_end_succeeds_because_the_window_is_inclusive() {
+    let t = setup();
+    t.escrow(1, 10 * XLM);
+    set_time(&t.env, WINDOW_END);
+    assert_eq!(t.open(1).status, DisputeStatus::Open);
+}
+
+#[test]
+fn open_dispute_one_second_after_window_end_is_rejected() {
+    let t = setup();
+    t.escrow(1, 10 * XLM);
+    set_time(&t.env, WINDOW_END + 1);
+    assert_eq!(
+        t.client
+            .try_open_dispute(&task(&t.env, 1), &t.payer, &reason(&t.env)),
+        Err(Ok(Error::DisputeWindowClosed))
+    );
+}
+
+#[test]
+fn resolve_without_votes_is_rejected_before_and_at_the_arbitration_deadline() {
+    let t = setup();
+    t.escrow(1, 10 * XLM);
+    let record = t.open(1);
+    assert_eq!(record.dispute_deadline, ARBITRATION_END);
+
+    set_time(&t.env, ARBITRATION_END - 1);
+    assert_eq!(
+        t.client.try_resolve(&task(&t.env, 1)),
+        Err(Ok(Error::DisputeStillOpen))
+    );
+
+    set_time(&t.env, ARBITRATION_END);
+    assert_eq!(
+        t.client.try_resolve(&task(&t.env, 1)),
+        Err(Ok(Error::DisputeStillOpen))
+    );
+}
+
+#[test]
+fn resolve_one_second_after_the_deadline_rejects_the_claim_and_keeps_the_tallies() {
+    let t = setup();
+    t.escrow(1, 10 * XLM);
+    t.open(1);
+    // One vote for each side: no majority, so the deadline decides.
+    t.vote(1, 0, DisputeVerdict::Uphold);
+    t.vote(1, 1, DisputeVerdict::Reject);
+
+    set_time(&t.env, ARBITRATION_END + 1);
+    assert_eq!(t.client.resolve(&task(&t.env, 1)), DisputeVerdict::Reject);
+
+    let record = t.client.get_dispute(&task(&t.env, 1));
+    assert_eq!(record.status, DisputeStatus::Rejected);
+    assert_eq!(record.uphold_votes, 1);
+    assert_eq!(record.reject_votes, 1);
+    assert_eq!(t.token.balance(&t.agent), 10 * XLM);
+}
+
+#[test]
+fn voting_is_closed_one_second_after_the_arbitration_deadline() {
+    let t = setup();
+    t.escrow(1, 10 * XLM);
+    t.open(1);
+
+    set_time(&t.env, ARBITRATION_END);
+    assert_eq!(t.vote(1, 0, DisputeVerdict::Uphold).uphold_votes, 1);
+
+    set_time(&t.env, ARBITRATION_END + 1);
+    assert_eq!(
+        t.client
+            .try_vote(&task(&t.env, 1), &t.arbitrators[1], &DisputeVerdict::Uphold),
+        Err(Ok(Error::VotingClosed))
+    );
+}
