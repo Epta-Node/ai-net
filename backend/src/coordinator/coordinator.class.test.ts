@@ -9,9 +9,12 @@
  * No real HTTP calls or SQLite databases are used.
  */
 import { Coordinator, executeDAG, type DispatchFn, type PaymentReleaseFn } from "./coordinator";
+import { ConcurrencyLimiter } from "./coordinator";
 import type { DAGNode, Task } from "../types/task";
 import type { AgentRegistration, AgentRegistry } from "../types/agent";
 import { eventBus } from "./eventBus";
+import { Writable } from "stream";
+import { createLogger } from "../utils/logger";
 
 // ── Mock taskStore so coordinator doesn't need a real DB ──────────────────────
 jest.mock("./taskStore", () => ({
@@ -59,6 +62,94 @@ function makeFetchOk(payload: Record<string, unknown> = { result: "ok" }): typeo
     text: async () => JSON.stringify(payload),
   } as any) as any;
 }
+
+describe("Coordinator ConcurrencyLimiter", () => {
+  it("never exceeds the limit across 100 acquisitions", async () => {
+    const limiter = new ConcurrencyLimiter(3);
+    let active = 0;
+    let maximum = 0;
+
+    await Promise.all(
+      Array.from({ length: 100 }, () =>
+        limiter.run(async () => {
+          active += 1;
+          maximum = Math.max(maximum, active);
+          await new Promise<void>((resolve) => setImmediate(resolve));
+          active -= 1;
+        }),
+      ),
+    );
+
+    expect(maximum).toBe(3);
+    expect(active).toBe(0);
+  });
+
+  it("releases queued work in FIFO order", async () => {
+    const limiter = new ConcurrencyLimiter(1);
+    const order: string[] = [];
+    let releaseFirst!: () => void;
+    let firstStarted!: () => void;
+    const firstStartedPromise = new Promise<void>((resolve) => { firstStarted = resolve; });
+    const firstGate = new Promise<void>((resolve) => { releaseFirst = resolve; });
+
+    const first = limiter.run(async () => {
+      order.push("first");
+      firstStarted();
+      await firstGate;
+    });
+    await firstStartedPromise;
+    const second = limiter.run(async () => { order.push("second"); });
+    const third = limiter.run(async () => { order.push("third"); });
+
+    releaseFirst();
+    await Promise.all([first, second, third]);
+    expect(order).toEqual(["first", "second", "third"]);
+  });
+
+  it("releases exactly once after synchronous throws and rejected work", async () => {
+    const limiter = new ConcurrencyLimiter(1);
+    const next = limiter.run(async () => "available");
+    const syncFailure = limiter.run(() => { throw new Error("sync failure"); });
+    const asyncFailure = limiter.run(async () => { throw new Error("async failure"); });
+
+    await expect(next).resolves.toBe("available");
+    await expect(syncFailure).rejects.toThrow("sync failure");
+    await expect(asyncFailure).rejects.toThrow("async failure");
+    await expect(limiter.run(async () => "permit intact")).resolves.toBe("permit intact");
+  });
+});
+
+describe("Coordinator task-scoped logging", () => {
+  it("includes taskId on coordinator and dispatch log output", async () => {
+    const previousLevel = process.env.LOG_LEVEL;
+    process.env.LOG_LEVEL = "debug";
+    const lines: string[] = [];
+    const destination = new Writable({
+      write(chunk, _encoding, callback) {
+        lines.push(chunk.toString());
+        callback();
+      },
+    });
+    try {
+      const coordinator = new Coordinator({
+        agentRegistry: { getAgents: jest.fn().mockResolvedValue([makeAgent("log-agent")]) },
+        fetch: makeFetchOk({ result: "ok" }),
+        logger: createLogger({ component: "coordinator-test" }, { destination }),
+        paymentService: { release: jest.fn().mockResolvedValue("tx-test") },
+      });
+
+      await coordinator.executeDAG("task-log-context", [makeNode("log-node")]);
+
+      const parsedLines = lines.map((line) => JSON.parse(line));
+      expect(parsedLines.some((line) => line.msg === "dispatching node to agent")).toBe(true);
+      expect(parsedLines.length).toBeGreaterThan(0);
+      expect(parsedLines.every((line) => line.taskId === "task-log-context")).toBe(true);
+    } finally {
+      if (previousLevel === undefined) delete process.env.LOG_LEVEL;
+      else process.env.LOG_LEVEL = previousLevel;
+    }
+  });
+});
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Coordinator.dispatchNode

@@ -77,17 +77,22 @@ export interface CoordinatorOptions {
   budgetLimits?: Partial<BudgetLimits>;
 }
 
-class ConcurrencyLimiter {
+export class ConcurrencyLimiter {
   private readonly queue: Array<() => void> = [];
   private active = 0;
 
-  constructor(private readonly limit: number) {}
+  constructor(private readonly limit: number) {
+    if (!Number.isInteger(limit) || limit < 1) {
+      throw new Error('Concurrency limit must be a positive integer');
+    }
+  }
 
   run<T>(work: () => Promise<T>): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const start = (): void => {
         this.active += 1;
-        work()
+        Promise.resolve()
+          .then(work)
           .then(resolve, reject)
           .finally(() => {
             this.active -= 1;
@@ -248,7 +253,7 @@ export class Coordinator {
       } catch (err) {
         // Accounting must not be the reason a task cannot start. A ledger with
         // an unknown owner still enforces the cap correctly.
-        this.log.warn({ err, taskId }, 'could not resolve task owner for cost accounting');
+        this.log.child({ taskId }).warn({ err }, 'could not resolve task owner for cost accounting');
       }
       ledger = ledgerFor(taskId, { walletPublicKey, limits: this.budgetLimits });
       this.ledgers.set(taskId, ledger);
@@ -330,13 +335,16 @@ export class Coordinator {
       // same traceId — regardless of whether we're invoked from an HTTP request
       // (context already set) or the background job worker (no context).
       const existing = currentTraceId();
+      const taskLog = this.log.child({ taskId });
       if (existing) {
-        await this.executeDAGInContext(taskId, orderedDag, onProgress, controller.signal);
+        await this.executeDAGInContext(taskId, dag, onProgress, controller.signal, taskLog);
         return;
       }
       const child = childSpanContext();
       const context = child ?? { traceId: this.correlationId || randomUUID(), spanId: randomUUID(), taskId };
-      await runWithTraceContext(context, () => this.executeDAGInContext(taskId, orderedDag, onProgress, controller.signal));
+      await runWithTraceContext(context, () =>
+        this.executeDAGInContext(taskId, dag, onProgress, controller.signal, taskLog),
+      );
     } finally {
       unregisterTaskController(taskId);
     }
@@ -346,7 +354,8 @@ export class Coordinator {
     taskId: string,
     dag: DAGNode[],
     onProgress?: (percentage: number) => void,
-    abortSignal?: AbortSignal
+    abortSignal?: AbortSignal,
+    taskLog: pino.Logger = this.log.child({ taskId }),
   ): Promise<void> {
     // Re-resolve correlationId from AsyncLocalStorage in case it was not
     // available when the coordinator was constructed (e.g. job-worker path).
@@ -380,7 +389,7 @@ export class Coordinator {
 
     reportProgress();
 
-    this.log.info({ taskId, totalNodes: dag.length }, 'DAG execution started');
+    taskLog.info({ totalNodes: dag.length }, 'DAG execution started');
 
     // Open a tracing span for the full DAG execution.
     const dagSpan = this.correlationId
@@ -403,14 +412,14 @@ export class Coordinator {
         if (abortSignal?.aborted && inFlight === 0) {
           settled = true;
           updateTaskIfPresent(taskId, { status: 'cancelled', dag });
-          this.settleCost(taskId, 'failed');
+          this.settleCost(taskId, 'failed', taskLog);
           this.bus.emit(taskId, {
             type: 'task_cancelled' as any,
             taskId,
             timestamp: now(),
           });
-          this.log.info(
-            { taskId, completedCount: completed.size, cancelledCount: dag.filter(n => n.status === 'cancelled').length },
+          taskLog.info(
+            { completedCount: completed.size, cancelledCount: dag.filter(n => n.status === 'cancelled').length },
             'DAG execution cancelled'
           );
           if (dagSpan) {
@@ -440,7 +449,7 @@ export class Coordinator {
         // Settle the billing snapshot before emitting task_completed/failed:
         // a client that reacts to the event and immediately reads /cost should
         // not race the write.
-        this.settleCost(taskId, status === 'completed' ? 'completed' : 'failed');
+        this.settleCost(taskId, status === 'completed' ? 'completed' : 'failed', taskLog);
 
         if (status === 'completed') {
           onProgress?.(100);
@@ -451,8 +460,8 @@ export class Coordinator {
           timestamp: now(),
         });
 
-        this.log.info(
-          { taskId, status, completedCount: completed.size, failedCount: failed.size },
+        taskLog.info(
+          { status, completedCount: completed.size, failedCount: failed.size },
           'DAG execution finished'
         );
 
@@ -532,8 +541,8 @@ export class Coordinator {
             payload: { error: node.error },
           });
 
-          this.log.warn(
-            { taskId, nodeId: node.nodeId, error: node.error },
+          taskLog.warn(
+            { nodeId: node.nodeId, error: node.error },
             'node blocked by upstream failure'
           );
         }
@@ -563,7 +572,7 @@ export class Coordinator {
           scheduledAny = true;
           scheduled.add(node.nodeId);
           inFlight += 1;
-          this.limiter.run(() => this.runNode(taskId, node, nodeById))
+          this.limiter.run(() => this.runNode(taskId, node, nodeById, taskLog))
             .then(status => {
               if (status === 'completed') {
                 completed.add(node.nodeId);
@@ -573,7 +582,7 @@ export class Coordinator {
               }
             })
             .catch(err => {
-              this.log.error({ err, taskId, nodeId: node.nodeId }, "runNode threw unexpectedly");
+              taskLog.error({ err, nodeId: node.nodeId }, "runNode threw unexpectedly");
               failed.add(node.nodeId);
             })
             .finally(() => {
@@ -605,13 +614,15 @@ export class Coordinator {
     node: DAGNode,
     context: string,
     agent?: AgentRegistration,
-    taskId?: string
+    taskId?: string,
+    taskLogger?: pino.Logger,
   ): Promise<unknown> {
+    const log = taskLogger ?? (taskId ? this.log.child({ taskId }) : this.log);
     const target = agent ?? await this.cheapestAgentFor(node.type);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
 
-    this.log.debug({ nodeId: node.nodeId, agentId: target.id, agentType: node.type }, 'dispatching node to agent');
+    log.debug({ nodeId: node.nodeId, agentId: target.id, agentType: node.type }, 'dispatching node to agent');
 
     // Build request headers, propagating the correlation ID so the receiving
     // agent can continue the same trace. Also emit a W3C-style traceparent
@@ -666,7 +677,7 @@ export class Coordinator {
         throw err;
       }
       if (err instanceof Error && err.name === 'AbortError') {
-        this.log.warn({ nodeId: node.nodeId, agentId: target.id, timeoutMs: this.timeoutMs }, 'agent dispatch timed out');
+        log.warn({ nodeId: node.nodeId, agentId: target.id, timeoutMs: this.timeoutMs }, 'agent dispatch timed out');
         throw new RetryableAgentError(`Agent ${target.id} timed out after ${this.timeoutMs}ms`);
       }
       throw new RetryableAgentError(asErrorMessage(err));
@@ -678,7 +689,8 @@ export class Coordinator {
   private async runNode(
     taskId: string,
     node: DAGNode,
-    nodeById: Map<string, DAGNode>
+    nodeById: Map<string, DAGNode>,
+    taskLog: pino.Logger,
   ): Promise<'completed' | 'failed'> {
     node.status = 'running';
     updateNode(taskId, node.nodeId, { status: 'running' });
@@ -698,13 +710,13 @@ export class Coordinator {
         })
       : null;
 
-    this.log.info(
-      { taskId, nodeId: node.nodeId, agentType: node.type },
+    taskLog.info(
+      { nodeId: node.nodeId, agentType: node.type },
       'node execution started'
     );
 
-    this.log.info(
-      { taskId, nodeId: node.nodeId, event: 'task.execution_trace', phase: 'start' },
+    taskLog.info(
+      { nodeId: node.nodeId, event: 'task.execution_trace', phase: 'start' },
       'task.execution_trace'
     );
 
@@ -717,7 +729,7 @@ export class Coordinator {
       assertDailyCostBudgetAvailable(taskId);
     } catch (err) {
       if (err instanceof BudgetExhaustedError) {
-        this.failNodeForBudget(taskId, node, ledger, err, nodeSpan);
+        this.failNodeForBudget(taskId, node, ledger, err, nodeSpan, taskLog);
         return 'failed';
       }
       throw err;
@@ -731,7 +743,7 @@ export class Coordinator {
     ledger.reserve(node.nodeId, ledger.allowanceFor());
 
     try {
-      const { agentId, result } = await this.dispatchWithRetry(taskId, node, this.contextFor(node, nodeById));
+      const { agentId, result } = await this.dispatchWithRetry(taskId, node, this.contextFor(node, nodeById), taskLog);
 
       // Paths that dispatch without a parseable agent response (a
       // `dispatchOverride`, or an agent that reports no usage) never settle the
@@ -749,7 +761,7 @@ export class Coordinator {
           ledger.usedTokens,
           ledger.limits.maxTokensPerTask,
         );
-        this.failNodeForBudget(taskId, node, ledger, budgetError, nodeSpan);
+        this.failNodeForBudget(taskId, node, ledger, budgetError, nodeSpan, taskLog);
         return 'failed';
       }
 
@@ -758,7 +770,7 @@ export class Coordinator {
 
       // Quality score the output and feed it back into reputation. Best-effort:
       // scoring never fails the node.
-      const quality = this.scoreOutput(taskId, node, result, agentId);
+      const quality = this.scoreOutput(taskId, node, result, agentId, taskLog);
       if (quality) {
         node.quality = quality;
       }
@@ -771,14 +783,13 @@ export class Coordinator {
         payload: result,
       });
 
-      this.log.info(
-        { taskId, nodeId: node.nodeId, agentType: node.type, score: node.quality?.score },
+      taskLog.info(
+        { nodeId: node.nodeId, agentType: node.type, score: node.quality?.score },
         'node completed'
       );
 
-      this.log.info(
+      taskLog.info(
         {
-          taskId,
           nodeId: node.nodeId,
           event: 'task.execution_trace',
           phase: 'completed',
@@ -796,7 +807,7 @@ export class Coordinator {
         // distinct `payment_failed` status, and keep the node completed so
         // reconciliation can still see — and re-drive — the locked escrow.
         this.paymentFailedTasks.add(taskId);
-        this.log.error({ taskId, nodeId: node.nodeId, err }, 'payment release failed');
+        taskLog.error({ nodeId: node.nodeId, err }, 'payment release failed');
         if (nodeSpan) {
           tracingService.endSpan(nodeSpan.spanId, 'completed', { paymentRelease: 'failed' });
         }
@@ -810,8 +821,8 @@ export class Coordinator {
         payload: { txHash },
       });
 
-      this.log.info(
-        { taskId, nodeId: node.nodeId, txHash },
+      taskLog.info(
+        { nodeId: node.nodeId, txHash },
         'payment released'
       );
 
@@ -836,14 +847,13 @@ export class Coordinator {
         payload: { error: node.error },
       });
 
-      this.log.error(
-        { taskId, nodeId: node.nodeId, agentType: node.type, err },
+      taskLog.error(
+        { nodeId: node.nodeId, agentType: node.type, err },
         'node failed'
       );
 
-      this.log.info(
+      taskLog.info(
         {
-          taskId,
           nodeId: node.nodeId,
           event: 'task.execution_trace',
           phase: 'failed',
@@ -864,16 +874,20 @@ export class Coordinator {
    * Also releases the coordinator's own reference, so a long-lived process that
    * runs many tasks does not retain a ledger per task for its lifetime.
    */
-  private settleCost(taskId: string, status: 'completed' | 'failed'): void {    const ledger = this.ledgers.get(taskId);
+  private settleCost(
+    taskId: string,
+    status: 'completed' | 'failed',
+    taskLog: pino.Logger = this.log.child({ taskId }),
+  ): void {
+    const ledger = this.ledgers.get(taskId);
     try {
       // A task that produced no LLM calls has no ledger, and therefore no cost
       // to settle — not an error.
       if (ledger) {
         const snapshot = settleTaskCost(taskId);
         if (snapshot) {
-          this.log.info(
+          taskLog.info(
             {
-              taskId,
               status,
               usedTokens: snapshot.usedTokens,
               budgetTokens: snapshot.budgetTokens,
@@ -885,7 +899,7 @@ export class Coordinator {
         }
       }
     } catch (err) {
-      this.log.warn({ err, taskId }, 'failed to settle task cost');
+      taskLog.warn({ err }, 'failed to settle task cost');
     } finally {
       this.ledgers.delete(taskId);
     }
@@ -906,7 +920,8 @@ export class Coordinator {
     node: DAGNode,
     ledger: TaskBudgetLedger,
     err: BudgetExhaustedError,
-    nodeSpan: { spanId: string } | null
+    nodeSpan: { spanId: string } | null,
+    taskLog: pino.Logger = this.log.child({ taskId }),
   ): void {
     ledger.markExhausted(node.nodeId, 'unassigned', node.type);
 
@@ -921,9 +936,8 @@ export class Coordinator {
       payload: { error: 'budget_exhausted', reason: err.message },
     });
 
-    this.log.warn(
+    taskLog.warn(
       {
-        taskId,
         nodeId: node.nodeId,
         agentType: node.type,
         usedTokens: ledger.usedTokens,
@@ -955,13 +969,14 @@ export class Coordinator {
     taskId: string,
     node: DAGNode,
     result: unknown,
-    agentId?: string
+    agentId: string | undefined,
+    taskLog: pino.Logger,
   ): QualityScore | undefined {
     try {
       const quality = this.qualityScorer.scoreForAgentType(result, node.prompt, node.type);
       if (!quality) {
-        this.log.debug(
-          { taskId, nodeId: node.nodeId, agentType: node.type },
+        taskLog.debug(
+          { nodeId: node.nodeId, agentType: node.type },
           'quality scoring disabled for agent type'
         );
         return undefined;
@@ -983,9 +998,8 @@ export class Coordinator {
         updateAgentReputation(agentId, reputationDeltaForScore(quality.score));
       }
 
-      this.log.info(
+      taskLog.info(
         {
-          taskId,
           nodeId: node.nodeId,
           agentId,
           agentType: node.type,
@@ -996,9 +1010,8 @@ export class Coordinator {
       );
 
       if (quality.needsReview) {
-        this.log.warn(
+        taskLog.warn(
           {
-            taskId,
             nodeId: node.nodeId,
             agentId,
             agentType: node.type,
@@ -1011,8 +1024,8 @@ export class Coordinator {
 
       return quality;
     } catch (err) {
-      this.log.warn(
-        { taskId, nodeId: node.nodeId, agentType: node.type, err },
+      taskLog.warn(
+        { nodeId: node.nodeId, agentType: node.type, err },
         'quality scoring failed'
       );
       return undefined;
@@ -1022,7 +1035,8 @@ export class Coordinator {
   private async dispatchWithRetry(
     taskId: string,
     node: DAGNode,
-    context: string
+    context: string,
+    taskLog: pino.Logger,
   ): Promise<{ agentId?: string; result: unknown }> {
     if (this.dispatchOverride) {
       return { result: await this.dispatchOverride(taskId, node, context) };
@@ -1036,13 +1050,13 @@ export class Coordinator {
       try {
         return {
           agentId: primary.id,
-          result: await this.dispatchNode(node, context, primary, taskId),
+          result: await this.dispatchNode(node, context, primary, taskId, taskLog),
         };
       } catch (err) {
         lastError = err;
         if (!isRetryable(err)) throw err;
-        this.log.warn(
-          { taskId, nodeId: node.nodeId, attempt, agentId: primary.id },
+        taskLog.warn(
+          { nodeId: node.nodeId, attempt, agentId: primary.id },
           'retrying dispatch after failure'
         );
       }
@@ -1050,8 +1064,8 @@ export class Coordinator {
 
     const fallback = selectFallbackAgent(agents, primary.id) ?? agents.find(agent => agent.id !== primary.id);
     if (fallback) {
-      this.log.warn(
-        { taskId, nodeId: node.nodeId, primaryId: primary.id, fallbackId: fallback.id, correlationId: this.correlationId },
+      taskLog.warn(
+        { nodeId: node.nodeId, primaryId: primary.id, fallbackId: fallback.id, correlationId: this.correlationId },
         'falling back to alternative agent'
       );
       this.bus.emit(taskId, {
@@ -1068,7 +1082,7 @@ export class Coordinator {
       try {
         return {
           agentId: fallback.id,
-          result: await this.dispatchNode(node, context, fallback, taskId),
+          result: await this.dispatchNode(node, context, fallback, taskId, taskLog),
         };
       } catch (err) {
         lastError = err;

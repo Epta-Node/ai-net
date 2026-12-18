@@ -55,7 +55,7 @@ const WS_CLOSE_STALE = 4408;
  * 2. Falls back to VITE_API_BASE_URL upgraded to ws/wss.
  * 3. Falls back to same-origin (window.location) upgraded to ws/wss.
  */
-function getDefaultWsBaseUrl(): string {
+export function getDefaultWsBaseUrl(): string {
   if (typeof import.meta !== 'undefined' && import.meta.env?.VITE_WS_URL) {
     return import.meta.env.VITE_WS_URL;
   }

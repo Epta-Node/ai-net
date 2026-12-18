@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePolling } from './usePolling'
-import { getAgentsPage } from '../services/api'
+import { getAgentsPage, type AgentPage } from '../services/api'
+import { CACHE_EVENT, readCache, type CacheEventDetail } from '../services/offlineCache'
 import type { AgentRecord } from '../types/api'
 import { normalizeAgent } from '../utils/agentRegistry'
 import { fuzzyMatch } from '../utils/fuzzy'

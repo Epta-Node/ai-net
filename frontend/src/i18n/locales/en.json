@@ -487,5 +487,16 @@
   "page.forbidden.title": "Access denied",
   "page.forbidden.body": "You do not have permission to view this resource.",
   "page.forbidden.goDashboard": "Go to dashboard",
-  "page.forbidden.goHome": "Back to home"
+  "page.forbidden.goHome": "Back to home",
+  "page.dashboard.networkGraph.title": "Agent network",
+  "page.dashboard.networkGraph.fitView": "Fit view",
+  "page.dashboard.networkGraph.coordinator": "Coordinator",
+  "page.dashboard.networkGraph.loading": "Loading agent network…",
+  "page.dashboard.networkGraph.empty": "No agents are registered yet.",
+  "page.dashboard.networkGraph.error": "Could not load the agent network.",
+  "page.dashboard.networkGraph.retry": "Retry",
+  "page.dashboard.networkGraph.nodeLabel": "{{name}} ({{capability}}), running tasks: {{load}}. Open details",
+  "page.dashboard.networkGraph.status.connected": "Live",
+  "page.dashboard.networkGraph.status.connecting": "Connecting…",
+  "page.dashboard.networkGraph.status.disconnected": "Offline"
 }
