@@ -87,4 +87,38 @@ describe('logger canary-secret redaction', () => {
     expect(Object.keys(sanitized.req).sort()).toEqual(['id', 'ip', 'method', 'path']);
     expect(sanitized.req.path).toBe('/api/tasks');
   });
+
+  it('redacts crafted error secrets, omits config objects, and retains safe details', () => {
+    const { log, output } = captureLogger(createLogger, { component: 'error-redaction-test' });
+    const crafted = Object.assign(new Error('payment provider failed'), {
+      config: { endpoint: 'https://private.example', apiKey: 'config-api-secret' },
+      details: {
+        operation: 'release',
+        nested: {
+          safeField: 'retained',
+          secretKey: 'secret-key-value',
+          apiKey: 'api-key-value',
+          signingKey: 'signing-key-value',
+          token: 'token-value',
+        },
+      },
+    });
+
+    log.error({ err: crafted }, 'crafted provider error');
+
+    const written = output();
+    expect(written).toContain('[REDACTED]');
+    for (const secret of [
+      'config-api-secret',
+      'secret-key-value',
+      'api-key-value',
+      'signing-key-value',
+      'token-value',
+      'https://private.example',
+    ]) {
+      expect(written).not.toContain(secret);
+    }
+    expect(written).toContain('"safeField":"retained"');
+    expect(written).toContain('"operation":"release"');
+  });
 });

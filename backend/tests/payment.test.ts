@@ -1,4 +1,10 @@
-import { xlmToStroops, stroopsToXlm, PaymentAlreadyReleasedError, HorizonUnavailableError } from "../src/payment/utils";
+import {
+  InvalidAmountError,
+  PaymentAlreadyReleasedError,
+  HorizonUnavailableError,
+  toStroops,
+  toXLM,
+} from "../src/payment/utils";
 import {
   PaymentService,
   isTransientStellarError,
@@ -21,39 +27,50 @@ jest.mock("../src/utils/logger", () => ({
 }));
 
 const paymentLogger = (createLogger as jest.Mock).mock.results
-  .map((result) => result.value as { bindings?: { component?: string }; warn: jest.Mock })
-  .find((value) => value?.bindings?.component === "payment") ?? { warn: jest.fn() };
+  .map((result) => result.value as { bindings?: { component?: string }; warn: jest.Mock; info: jest.Mock })
+  .find((value) => value?.bindings?.component === "payment") ?? { warn: jest.fn(), info: jest.fn() };
 
 // ─── Stroop / XLM conversion tests ───────────────────────────────────────────
 
-describe("xlmToStroops / stroopsToXlm", () => {
-  it("converts 1 XLM to 10_000_000 stroops", () => {
-    expect(xlmToStroops(1)).toBe(10_000_000n);
+describe("exact XLM / stroop conversion", () => {
+  it.each([
+    ["0", 0n],
+    ["0.0000001", 1n],
+    ["1", 10_000_000n],
+    ["100.5", 1_005_000_000n],
+    ["100000000", 1_000_000_000_000_000n],
+  ])("converts %s XLM to exact stroops", (xlm, expected) => {
+    expect(toStroops(xlm)).toBe(expected);
   });
 
-  it("converts 0.0000001 XLM to 1 stroop", () => {
-    expect(xlmToStroops(0.0000001)).toBe(1n);
+  it.each([
+    [0n, "0.0000000"],
+    [1n, "0.0000001"],
+    [10_000_000n, "1.0000000"],
+    [1_000_000_000_000_000n, "100000000.0000000"],
+  ])("converts %s stroops to %s XLM", (stroops, expected) => {
+    expect(toXLM(stroops)).toBe(expected);
   });
 
-  it("converts 100.5 XLM correctly", () => {
-    expect(xlmToStroops(100.5)).toBe(1_005_000_000n);
-  });
+  it.each(["", "abc", "-1", "1.00000001", "1e-7", "NaN"]) (
+    "rejects invalid XLM amount %s",
+    (xlm) => {
+      expect(() => toStroops(xlm)).toThrow(InvalidAmountError);
+    },
+  );
 
-  it("converts 0 XLM to 0 stroops", () => {
-    expect(xlmToStroops(0)).toBe(0n);
-  });
+  it.each(["0", "0.0000001", "42.1230000", "100000000"]) (
+    "round-trips %s to stroop precision",
+    (xlm) => {
+      expect(toXLM(toStroops(xlm))).toBe(
+        xlm.includes(".") ? xlm.padEnd(xlm.indexOf(".") + 8, "0") : `${xlm}.0000000`,
+      );
+    },
+  );
 
-  it("round-trips 1 stroop back to XLM string", () => {
-    expect(stroopsToXlm(1n)).toBe("0.0000001");
-  });
-
-  it("round-trips 10_000_000 stroops to '1.0000000'", () => {
-    expect(stroopsToXlm(10_000_000n)).toBe("1.0000000");
-  });
-
-  it("round-trips arbitrary amount", () => {
-    const stroops = xlmToStroops(42.123);
-    expect(stroopsToXlm(stroops)).toBe("42.1230000");
+  it("rejects negative and non-bigint stroop values", () => {
+    expect(() => toXLM(-1n)).toThrow(InvalidAmountError);
+    expect(() => toXLM(1 as unknown as bigint)).toThrow(InvalidAmountError);
   });
 });
 
@@ -109,7 +126,7 @@ describe("PaymentService.lock", () => {
     const svc = new PaymentService(db);
     const kp = StellarSdk.Keypair.fromSecret("SABC");
 
-    const balanceId = await svc.lock("t1", "n1", kp, "GAGENT", 10);
+    const balanceId = await svc.lock("t1", "n1", kp, "GAGENT", "10");
 
     expect(balanceId).toBe("balance-id-abc");
     const record = db.findByKey("t1", "n1");
@@ -118,15 +135,12 @@ describe("PaymentService.lock", () => {
     expect(record!.balanceId).toBe("balance-id-abc");
     expect(record!.amountStroops).toBe(100_000_000n);
 
-    const loggerValue = (createLogger as jest.Mock).mock.results
-      .map((result) => result.value as { bindings?: { component?: string }; info: jest.Mock })
-      .find((value) => value?.bindings?.component === "payment");
-    expect(loggerValue?.info).toHaveBeenCalledWith(
+    expect(paymentLogger.info).toHaveBeenCalledWith(
       expect.objectContaining({
         paymentId: "balance-id-abc",
         taskId: "t1",
         nodeId: "n1",
-        amount: 10,
+        amount: "10",
         recipient: "GAGENT",
       }),
       "payment escrow locked"
@@ -137,7 +151,7 @@ describe("PaymentService.lock", () => {
     const db = makeDb();
     const svc = new PaymentService(db);
     const kp = StellarSdk.Keypair.fromSecret("SABC");
-    await svc.lock("t2", "n1", kp, "GAGENT", 0.0000001);
+    await svc.lock("t2", "n1", kp, "GAGENT", "0.0000001");
     expect(db.findByKey("t2", "n1")!.amountStroops).toBe(1n);
   });
 });
@@ -242,7 +256,7 @@ describe("PaymentService retry logic", () => {
     const svc = new PaymentService(db);
     const kp = StellarSdk.Keypair.fromSecret("SABC");
 
-    await expect(svc.lock("t1", "n1", kp, "GAGENT", 1)).rejects.toThrow(
+    await expect(svc.lock("t1", "n1", kp, "GAGENT", "1")).rejects.toThrow(
       HorizonUnavailableError
     );
   });
@@ -262,7 +276,7 @@ describe("PaymentService retry logic", () => {
     const svc = new PaymentService(db);
     const kp = StellarSdk.Keypair.fromSecret("SABC");
 
-    const balanceId = await svc.lock("t1", "n1", kp, "GAGENT", 1);
+    const balanceId = await svc.lock("t1", "n1", kp, "GAGENT", "1");
     expect(balanceId).toBe("balance-id-abc");
     expect(calls).toBe(3);
   }, 15_000);
@@ -307,7 +321,7 @@ describe("Stellar payment retry policy (#898)", () => {
     const svc = new PaymentService(makeDb());
     const kp = StellarSdk.Keypair.fromSecret("SABC");
 
-    await expect(svc.lock("t1", "n1", kp, "GAGENT", 1)).rejects.toThrow(
+    await expect(svc.lock("t1", "n1", kp, "GAGENT", "1")).rejects.toThrow(
       HorizonUnavailableError
     );
     expect(server.loadAccount).toHaveBeenCalledTimes(2);
@@ -335,7 +349,7 @@ describe("Stellar payment retry policy (#898)", () => {
     const svc = new PaymentService(makeDb());
     const kp = StellarSdk.Keypair.fromSecret("SABC");
 
-    await expect(svc.lock("t1", "n1", kp, "GAGENT", 1)).rejects.toBe(failure);
+    await expect(svc.lock("t1", "n1", kp, "GAGENT", "1")).rejects.toBe(failure);
     expect(server.loadAccount).toHaveBeenCalledTimes(1);
     expect(paymentLogger.warn).not.toHaveBeenCalled();
   });

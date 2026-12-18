@@ -17,6 +17,7 @@ import { createLogger } from '../utils/logger';
 import { tracingService } from '../services/tracing';
 import type { Job } from '../queue/jobStore';
 import { selectFallbackAgent } from './dispatch';
+import { topoSort } from './topoSort';
 import {
   BudgetExhaustedError,
   assertDailyCostBudgetAvailable,
@@ -316,6 +317,9 @@ export class Coordinator {
     onProgress?: (percentage: number) => void,
     signal?: AbortSignal
   ): Promise<void> {
+    const nodesById = new Map(dag.map(node => [node.nodeId, node]));
+    const orderedDag = topoSort(dag).map(nodeId => nodesById.get(nodeId)!);
+
     // Register an AbortController so DELETE /api/tasks/:id can abort this run.
     // We create our own controller and link it to any externally supplied signal
     // so the caller can also abort by aborting an upstream controller.
