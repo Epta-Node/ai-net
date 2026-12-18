@@ -168,6 +168,10 @@ export function createApp(opts: AppOptions = {}): {
   app.set('trust proxy', config.TRUST_PROXY);
   const trustProxy = app.get('trust proxy fn');
 
+  // Assign the request ID before parsers, CORS, or other middleware can send
+  // an early response, so every response carries the correlation header.
+  app.use(requestId);
+
   // The version header goes first so that every response carries it, including
   // the ones the body parser, CORS preflight and rate limiter answer (#922).
   app.use(versioningMiddleware);
@@ -183,7 +187,6 @@ export function createApp(opts: AppOptions = {}): {
   // (issue #659). The derivation is per-request, so the mount order here is
   // fine.
   app.use(createCorsMiddleware(app));
-  app.use(requestId);
   app.use(requestLogger);
   app.use(metricsMiddleware);
   // Rate limiting is an edge concern: the limiter itself is covered directly by

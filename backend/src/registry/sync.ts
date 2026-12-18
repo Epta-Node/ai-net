@@ -45,6 +45,8 @@ const logger = createLogger({ module: "registry-sync" });
 
 let syncInterval: NodeJS.Timeout | null = null;
 let lastLedger = 0;
+const seenEventIds = new Set<string>();
+const MAX_SEEN_EVENT_IDS = 10_000;
 
 // ── Topic constants (mirror symbol_short! values from lib.rs) ────────────────
 
@@ -167,13 +169,14 @@ function handleEvent(
     // ── Agent lifecycle ───────────────────────────────────────────────────
     case TOPICS.AGENT_REG: {
       const data = payload as AgentRegisteredPayload;
+      const pricingXLM = Number(data.price_stroops) / 10_000_000;
 
       // Upsert into local DB. capability is stored as an array for API
       // compatibility; price is normalised from stroops to XLM.
       db.upsert({
         id: data.agent_id,
         capabilities: [data.capability],
-        pricingXLM: Number(data.price_stroops) / 10_000_000,
+        pricingXLM,
         endpoint: "",          // endpoint not included in event; fetched lazily
         stellarPublicKey: data.owner,
         reputationScore: 0,
@@ -194,9 +197,15 @@ function handleEvent(
 
     case TOPICS.AGENT_DRG: {
       const data = payload as AgentDeregisteredPayload;
+      const existing = findAgentByIdCached(db, data.agent_id);
 
-      // Remove the agent from the local DB using the existing delete method.
-      db.delete(data.agent_id);
+      if (!existing || existing.status === 'offline') {
+        break;
+      }
+
+      // Keep the row as an inactive tombstone so historical references and
+      // audit/debug queries remain resolvable.
+      db.upsert({ ...existing, status: 'offline', lastSeenAt: new Date().toISOString() });
 
       // Invalidate registry and agent-by-id caches so removed agent is not served.
       invalidateCachedAgentById(data.agent_id);
@@ -255,16 +264,17 @@ function handleEvent(
 
       const normalizedAgentId = agentId as string;
       const existing = findAgentByIdCached(db, normalizedAgentId);
-      if (existing) {
+      const pricingXLM = Number(priceStroops) / 10_000_000;
+      if (existing && existing.pricingXLM !== pricingXLM) {
         db.upsert({
           ...existing,
-          pricingXLM: Number(priceStroops) / 10_000_000,
+          pricingXLM,
         });
         invalidateCachedAgentById(normalizedAgentId);
         invalidateAgentsCache().catch(() => {/* best-effort */});
       }
       logger.info(
-        { agentId: normalizedAgentId, priceXLM: (Number(priceStroops) / 10_000_000).toFixed(7) },
+        { agentId: normalizedAgentId, priceXLM: pricingXLM.toFixed(7) },
         "price updated"
       );
       break;
@@ -367,6 +377,9 @@ export function startAgentSync(): void {
 
       for (const event of eventsResp.events) {
         try {
+          const eventId = typeof event.id === 'string' ? event.id : undefined;
+          if (eventId && seenEventIds.has(eventId)) continue;
+
           const topicNative: unknown[] = event.topic.map((t: unknown) =>
             scValToNative(t as Parameters<typeof scValToNative>[0])
           );
@@ -380,6 +393,13 @@ export function startAgentSync(): void {
           );
 
           handleEvent(action, payload, db);
+          if (eventId) {
+            seenEventIds.add(eventId);
+            if (seenEventIds.size > MAX_SEEN_EVENT_IDS) {
+              const oldest = seenEventIds.values().next().value as string | undefined;
+              if (oldest) seenEventIds.delete(oldest);
+            }
+          }
         } catch (e) {
           logger.error({ err: e }, "error parsing event");
         }
