@@ -318,3 +318,68 @@ fn raising_the_minimum_affects_eligibility() {
         Err(Ok(Error::InvalidAmount))
     );
 }
+
+// ---- Unstake notice period scenarios (#1159) ----
+
+#[test]
+fn notice_unstake_before_initiation_fails() {
+    let t = setup();
+    t.client.stake(&agent(&t.env), &t.owner, &(10 * XLM));
+    assert_eq!(
+        t.client.try_unstake(&agent(&t.env)),
+        Err(Ok(Error::UnstakeNoticePeriod))
+    );
+    assert_eq!(t.client.get_stake(&agent(&t.env)).amount, 10 * XLM);
+}
+
+#[test]
+fn notice_unstake_one_second_early_fails() {
+    let t = setup();
+    t.client.stake(&agent(&t.env), &t.owner, &(10 * XLM));
+    t.client.initiate_unstake(&agent(&t.env));
+    advance(&t.env, UNSTAKE_NOTICE_SECS - 1);
+    assert_eq!(
+        t.client.try_unstake(&agent(&t.env)),
+        Err(Ok(Error::UnstakeNoticePeriod))
+    );
+}
+
+#[test]
+fn notice_unstake_at_exactly_seven_days_succeeds() {
+    let t = setup();
+    t.client.stake(&agent(&t.env), &t.owner, &(10 * XLM));
+    t.client.initiate_unstake(&agent(&t.env));
+    advance(&t.env, UNSTAKE_NOTICE_SECS);
+    assert_eq!(t.client.unstake(&agent(&t.env)), 10 * XLM);
+}
+
+#[test]
+fn notice_unstake_is_blocked_while_disputed() {
+    let t = setup();
+    t.client.stake(&agent(&t.env), &t.owner, &(10 * XLM));
+    t.client.initiate_unstake(&agent(&t.env));
+    t.client.on_dispute_opened(&agent(&t.env));
+    advance(&t.env, UNSTAKE_NOTICE_SECS);
+    assert_eq!(
+        t.client.try_unstake(&agent(&t.env)),
+        Err(Ok(Error::AgentHasOpenDispute))
+    );
+    // Stake is untouched while the dispute is open.
+    assert_eq!(t.client.get_stake(&agent(&t.env)).amount, 10 * XLM);
+    assert_eq!(t.token.balance(&t.id), 10 * XLM);
+}
+
+#[test]
+fn notice_completed_unstake_zeroes_stake_and_resets_notice_fields() {
+    let t = setup();
+    t.client.stake(&agent(&t.env), &t.owner, &(10 * XLM));
+    t.client.initiate_unstake(&agent(&t.env));
+    advance(&t.env, UNSTAKE_NOTICE_SECS);
+    t.client.unstake(&agent(&t.env));
+
+    let rec = t.client.get_stake(&agent(&t.env));
+    assert_eq!(rec.amount, 0);
+    assert_eq!(rec.unstake_initiated_at, None);
+    assert_eq!(rec.status, StakeStatus::Withdrawn);
+    assert!(!t.client.is_eligible(&agent(&t.env)));
+}
