@@ -97,6 +97,7 @@ describe('setupGracefulShutdown', () => {
     maintenanceService: { stop: jest.Mock };
     errorRegistryMaintenance: { stop: jest.Mock };
     globalAgentRegistry: { shutdown: jest.Mock };
+    cronRegistry: { stopAll: jest.Mock };
   };
 
   beforeEach(() => {
@@ -127,6 +128,7 @@ describe('setupGracefulShutdown', () => {
       maintenanceService: { stop: jest.fn() },
       errorRegistryMaintenance: { stop: jest.fn() },
       globalAgentRegistry: { shutdown: jest.fn() },
+      cronRegistry: { stopAll: jest.fn() },
     };
   });
 
@@ -176,6 +178,7 @@ describe('setupGracefulShutdown', () => {
     expect(extras.maintenanceService.stop).toHaveBeenCalled();
     expect(extras.errorRegistryMaintenance.stop).toHaveBeenCalled();
     expect(extras.globalAgentRegistry.shutdown).toHaveBeenCalled();
+    expect(extras.cronRegistry.stopAll).toHaveBeenCalled();
 
     // Phase 3: failRunningTasks called to transition in-flight tasks
     expect(createTaskDb).toHaveBeenCalled();
