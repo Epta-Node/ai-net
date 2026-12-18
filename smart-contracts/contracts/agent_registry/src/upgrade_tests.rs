@@ -792,21 +792,25 @@ mod storage_migration_tests {
         );
 
         // Both agents must survive in persistent storage after the migration.
-        let f1 = read_agent(&env, &client, "agent1")
-            .expect("agent1 missing after migration");
-        let f2 = read_agent(&env, &client, "agent2")
-            .expect("agent2 missing after migration");
+        let f1 = read_agent(&env, &client, "agent1").expect("agent1 missing after migration");
+        let f2 = read_agent(&env, &client, "agent2").expect("agent2 missing after migration");
 
         assert_eq!(f1.id, r1.id, "agent1.id changed");
         assert_eq!(f1.capability, r1.capability, "agent1.capability changed");
-        assert_eq!(f1.price_stroops, r1.price_stroops, "agent1.price_stroops changed");
+        assert_eq!(
+            f1.price_stroops, r1.price_stroops,
+            "agent1.price_stroops changed"
+        );
         assert_eq!(f1.endpoint, r1.endpoint, "agent1.endpoint changed");
         assert_eq!(f1.owner, r1.owner, "agent1.owner changed");
         assert_eq!(f1.bond_amount, r1.bond_amount, "agent1.bond_amount changed");
 
         assert_eq!(f2.id, r2.id, "agent2.id changed");
         assert_eq!(f2.capability, r2.capability, "agent2.capability changed");
-        assert_eq!(f2.price_stroops, r2.price_stroops, "agent2.price_stroops changed");
+        assert_eq!(
+            f2.price_stroops, r2.price_stroops,
+            "agent2.price_stroops changed"
+        );
         assert_eq!(f2.owner, r2.owner, "agent2.owner changed");
 
         // The TotalAgents counter must still read two after the migration.
@@ -849,14 +853,12 @@ mod storage_migration_tests {
         // epoch_secs = DEFAULT_EPOCH_SECS (604_800 seconds = 7 days).
         let rep_cfg = client.get_reputation_config();
         assert_eq!(
-            rep_cfg.decay_pct,
-            DEFAULT_DECAY_PCT,
+            rep_cfg.decay_pct, DEFAULT_DECAY_PCT,
             "ReputationConfig.decay_pct must default to {} after migration",
             DEFAULT_DECAY_PCT
         );
         assert_eq!(
-            rep_cfg.epoch_secs,
-            DEFAULT_EPOCH_SECS,
+            rep_cfg.epoch_secs, DEFAULT_EPOCH_SECS,
             "ReputationConfig.epoch_secs must default to {} after migration",
             DEFAULT_EPOCH_SECS
         );

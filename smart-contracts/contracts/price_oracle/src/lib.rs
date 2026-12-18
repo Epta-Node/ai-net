@@ -517,7 +517,8 @@ mod test {
         f.client.set_max_price_age(&60u64);
 
         assert_eq!(
-            f.client.try_submit_price(&f.pair, &10_000_000i128, &(now - 61)),
+            f.client
+                .try_submit_price(&f.pair, &10_000_000i128, &(now - 61)),
             Err(Ok(Error::PriceStale))
         );
 
@@ -617,5 +618,4 @@ mod test {
         assert_eq!(result.price, 1_000_000);
         assert_eq!(result.timestamp, 1_700_000_000);
     }
-
 }

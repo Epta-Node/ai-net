@@ -1080,7 +1080,12 @@ mod ttl_cleanup_tests {
         id: &BytesN<32>,
         creator: &Address,
     ) {
-        client.create_task(id, creator, &BytesN::from_array(env, &[0xBB; 32]), &1_000_000);
+        client.create_task(
+            id,
+            creator,
+            &BytesN::from_array(env, &[0xBB; 32]),
+            &1_000_000,
+        );
     }
 
     fn ttl_of(env: &Env, client: &TaskStoreContractClient<'_>, key: DataKey) -> u32 {
@@ -1106,7 +1111,10 @@ mod ttl_cleanup_tests {
         let meta = client.get_task_metadata(&id);
         assert_eq!(meta.expires_at, BASE_TS + SECS_PER_DAY);
 
-        assert_eq!(ttl_of(&env, &client, DataKey::Task(id.clone())), LEDGERS_PER_DAY);
+        assert_eq!(
+            ttl_of(&env, &client, DataKey::Task(id.clone())),
+            LEDGERS_PER_DAY
+        );
         assert_eq!(
             ttl_of(&env, &client, DataKey::TaskHistory(id.clone())),
             LEDGERS_PER_DAY
@@ -1135,11 +1143,13 @@ mod ttl_cleanup_tests {
         );
 
         // Readable one second before expiry.
-        env.ledger().set_timestamp(BASE_TS + u64::from(DEFAULT_TTL_DAYS) * SECS_PER_DAY - 1);
+        env.ledger()
+            .set_timestamp(BASE_TS + u64::from(DEFAULT_TTL_DAYS) * SECS_PER_DAY - 1);
         assert!(client.try_get_task(&id).is_ok());
 
         // Expired at the boundary.
-        env.ledger().set_timestamp(BASE_TS + u64::from(DEFAULT_TTL_DAYS) * SECS_PER_DAY);
+        env.ledger()
+            .set_timestamp(BASE_TS + u64::from(DEFAULT_TTL_DAYS) * SECS_PER_DAY);
         assert_eq!(client.try_get_task(&id), Err(Ok(Error::Expired)));
     }
 
@@ -1165,12 +1175,19 @@ mod ttl_cleanup_tests {
         assert_eq!(result.tasks_checked, 1);
         assert_eq!(result.tasks_expired, 1);
         // Task + TaskHistory + TaskVersionCount + TaskCreator = up to 4 entries.
-        assert!(result.entries_removed >= 2, "expected at least 2 entries removed");
+        assert!(
+            result.entries_removed >= 2,
+            "expected at least 2 entries removed"
+        );
 
         // All task keys must be gone.
         assert!(!has_key(&env, &client, DataKey::Task(id.clone())));
         assert!(!has_key(&env, &client, DataKey::TaskHistory(id.clone())));
-        assert!(!has_key(&env, &client, DataKey::TaskVersionCount(id.clone())));
+        assert!(!has_key(
+            &env,
+            &client,
+            DataKey::TaskVersionCount(id.clone())
+        ));
         assert!(!has_key(&env, &client, DataKey::TaskCreator(id.clone())));
 
         // Calling cleanup again on the same (now-absent) id must succeed silently.
@@ -1189,7 +1206,8 @@ mod ttl_cleanup_tests {
         lifecycle_task(&env, &client, &id, &creator);
 
         // Advance past the default TTL.
-        env.ledger().set_timestamp(BASE_TS + u64::from(DEFAULT_TTL_DAYS) * SECS_PER_DAY);
+        env.ledger()
+            .set_timestamp(BASE_TS + u64::from(DEFAULT_TTL_DAYS) * SECS_PER_DAY);
 
         let batch = Vec::from_array(&env, [id.clone()]);
         let result = client.cleanup_expired_tasks(&batch);
@@ -1357,7 +1375,8 @@ mod ttl_cleanup_tests {
         lifecycle_task(&env, &client, &id, &creator);
 
         // Expire the task.
-        env.ledger().set_timestamp(BASE_TS + u64::from(DEFAULT_TTL_DAYS) * SECS_PER_DAY);
+        env.ledger()
+            .set_timestamp(BASE_TS + u64::from(DEFAULT_TTL_DAYS) * SECS_PER_DAY);
 
         assert_eq!(
             client.try_extend_task_ttl(&id, &creator, &1u32),

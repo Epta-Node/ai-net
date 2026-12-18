@@ -50,12 +50,12 @@ mod types;
 
 pub use errors::Error;
 pub use types::{
-    voting_power, AgentInfo, DataKey, ExecutionPayload, PowerCheckpoint, Proposal, QueuedProposal,
-    ProposalCreated, ProposalCreatedEvent, ProposalExecuted, ProposalExecutedEvent,
-    ProposalFailedEvent, ProposalStatus, ProposalType, ProposalVoted, ProposalVotedEvent,
-    VoteCastEvent, VoteChoice, VoteRecord, BPS_DENOMINATOR, DEFAULT_VOTING_PERIOD_SECS,
-    MAJORITY_BPS, MAX_CALLDATA_LEN, MAX_CHECKPOINTS, MAX_REPUTATION, MAX_VOTING_PERIOD_SECS,
-    MIN_VOTING_PERIOD_SECS, QUORUM_BPS, REPUTATION_POWER_UNIT, PROPOSAL_TIMELOCK_SECS,
+    voting_power, AgentInfo, DataKey, ExecutionPayload, PowerCheckpoint, Proposal, ProposalCreated,
+    ProposalCreatedEvent, ProposalExecuted, ProposalExecutedEvent, ProposalFailedEvent,
+    ProposalStatus, ProposalType, ProposalVoted, ProposalVotedEvent, QueuedProposal, VoteCastEvent,
+    VoteChoice, VoteRecord, BPS_DENOMINATOR, DEFAULT_VOTING_PERIOD_SECS, MAJORITY_BPS,
+    MAX_CALLDATA_LEN, MAX_CHECKPOINTS, MAX_REPUTATION, MAX_VOTING_PERIOD_SECS,
+    MIN_VOTING_PERIOD_SECS, PROPOSAL_TIMELOCK_SECS, QUORUM_BPS, REPUTATION_POWER_UNIT,
 };
 
 use soroban_sdk::{
@@ -329,7 +329,7 @@ impl AgentGovernanceContract {
     /// require majority vote.
     pub fn add_admins_to_set(env: Env, new_admins: Vec<Address>) -> Result<(), Error> {
         let current_admin = require_admin(&env)?;
-        
+
         // Get or create admin set
         let mut admin_set: Vec<Address> = env
             .storage()
@@ -362,7 +362,11 @@ impl AgentGovernanceContract {
     }
 
     /// Propose adding a new admin to the admin set. Requires majority approval.
-    pub fn propose_add_admin(env: Env, proposer: Address, new_admin: Address) -> Result<u64, Error> {
+    pub fn propose_add_admin(
+        env: Env,
+        proposer: Address,
+        new_admin: Address,
+    ) -> Result<u64, Error> {
         proposer.require_auth();
 
         let admin_set: Vec<Address> = env
@@ -443,7 +447,7 @@ impl AgentGovernanceContract {
 
         // Cannot remove if it would leave no admins
         if admin_set.len() <= 1 {
-            return Err(Error::InvalidReputation); // Reusing error  
+            return Err(Error::InvalidReputation); // Reusing error
         }
 
         let proposal_id: u64 = env
@@ -487,7 +491,11 @@ impl AgentGovernanceContract {
     }
 
     /// Approve an admin role change proposal.
-    pub fn approve_admin_change(env: Env, approver: Address, proposal_id: u64) -> Result<(), Error> {
+    pub fn approve_admin_change(
+        env: Env,
+        approver: Address,
+        proposal_id: u64,
+    ) -> Result<(), Error> {
         approver.require_auth();
 
         let admin_set: Vec<Address> = env
@@ -1061,7 +1069,8 @@ impl AgentGovernanceContract {
             .get(&prop_key)
             .ok_or(Error::NotFound)?;
 
-        if proposal.status == ProposalStatus::Executed || proposal.status == ProposalStatus::Failed {
+        if proposal.status == ProposalStatus::Executed || proposal.status == ProposalStatus::Failed
+        {
             return Err(Error::ProposalFinalized);
         }
 
@@ -1069,7 +1078,11 @@ impl AgentGovernanceContract {
         let queue_key = DataKey::QueuedProposal(proposal_id);
 
         if proposal.status == ProposalStatus::Queued {
-            if let Some(queued) = env.storage().persistent().get::<_, QueuedProposal>(&queue_key) {
+            if let Some(queued) = env
+                .storage()
+                .persistent()
+                .get::<_, QueuedProposal>(&queue_key)
+            {
                 if now < queued.can_execute_at {
                     return Err(Error::VotingPeriodActive);
                 }
@@ -1180,11 +1193,7 @@ impl AgentGovernanceContract {
         env.storage().persistent().remove(&queue_key);
 
         let prop_key = DataKey::Proposal(proposal_id);
-        if let Some(mut proposal) = env
-            .storage()
-            .persistent()
-            .get::<_, Proposal>(&prop_key)
-        {
+        if let Some(mut proposal) = env.storage().persistent().get::<_, Proposal>(&prop_key) {
             proposal.status = ProposalStatus::Failed;
             env.storage().persistent().set(&prop_key, &proposal);
             extend_ttl_for_key(&env, &prop_key);
