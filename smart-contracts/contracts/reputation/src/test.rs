@@ -296,3 +296,53 @@ fn initialize_twice_fails() {
         Err(Ok(Error::AlreadyInitialized))
     );
 }
+
+// ---- Leaderboard pagination (#1160) ----
+// 30 agents with fixed, distinct scores 1..=30. The board keeps the top 20
+// (scores 30 down to 11).
+
+fn seeded_board() -> Setup {
+    let t = setup();
+    for n in 1..=30u32 {
+        t.record(n, n, true, n);
+    }
+    t
+}
+
+#[test]
+fn leaderboard_pages_are_disjoint_and_globally_ordered() {
+    let t = seeded_board();
+    let first = t.client.get_leaderboard_page(&0, &10);
+    let second = t.client.get_leaderboard_page(&10, &10);
+    assert_eq!(first.len(), 10);
+    assert_eq!(second.len(), 10);
+
+    let mut scores = std::vec::Vec::new();
+    for (_, score) in first.iter() {
+        scores.push(score);
+    }
+    for (id, score) in second.iter() {
+        assert!(
+            !first.iter().any(|(other, _)| other == id),
+            "pages overlap"
+        );
+        scores.push(score);
+    }
+
+    let expected: std::vec::Vec<i64> = (11..=30).rev().collect();
+    assert_eq!(scores, expected);
+}
+
+#[test]
+fn leaderboard_page_limit_above_cap_clamps_to_twenty() {
+    let t = seeded_board();
+    let page = t.client.get_leaderboard_page(&0, &50);
+    assert_eq!(page.len(), MAX_LEADERBOARD);
+}
+
+#[test]
+fn leaderboard_page_past_the_end_is_empty() {
+    let t = seeded_board();
+    assert_eq!(t.client.get_leaderboard_page(&20, &10).len(), 0);
+    assert_eq!(t.client.get_leaderboard_page(&1_000, &10).len(), 0);
+}

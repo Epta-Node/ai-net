@@ -182,6 +182,19 @@ impl ReputationContract {
         }
         Ok(out)
     }
+
+    /// A page of the leaderboard (#1160): up to `limit` agents starting at
+    /// `offset`, highest score first. `limit` above [`MAX_LEADERBOARD`] is
+    /// clamped, and an `offset` past the end returns an empty list.
+    pub fn get_leaderboard_page(env: Env, offset: u32, limit: u32) -> Vec<(Bytes, i64)> {
+        let limit = limit.min(MAX_LEADERBOARD);
+        let board = load_leaderboard(&env);
+        let mut out = Vec::new(&env);
+        for entry in board.iter().skip(offset as usize).take(limit as usize) {
+            out.push_back((entry.agent_id, entry.score));
+        }
+        out
+    }
 }
 
 fn require_admin(env: &Env) -> Result<(), Error> {
