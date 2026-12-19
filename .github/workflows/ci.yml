@@ -150,6 +150,9 @@ jobs:
       - name: Type-check and build
         run: npm run build
 
+      - name: Enforce frontend bundle size budgets
+        run: npm run size
+
       - name: Unit tests & coverage (vitest)
         run: npm run test:coverage
 

@@ -8,9 +8,6 @@ import { NotificationProvider } from './context/NotificationContext'
 import { RouteProgressProvider } from './context/RouteProgressContext'
 import RouteProgressBar from './components/layout/RouteProgressBar'
 import { ThemeProvider } from './context/ThemeContext'
-import { NotFoundPage } from './pages/NotFoundPage'
-import { UnauthorizedPage } from './pages/UnauthorizedPage'
-import { ForbiddenPage } from './pages/ForbiddenPage'
 import { AuthStatusListener } from './components/auth/AuthStatusListener'
 import AppShell from './components/layout/AppShell'
 import LandingPage from './pages/LandingPage'
@@ -37,6 +34,9 @@ const TaskHistoryTablePage = lazy(() => import('./pages/tasks/TaskHistoryTablePa
 const AgentAnalyticsPage = lazy(() => import('./pages/AgentAnalyticsPage'))
 const TaskDetailPage = lazy(() => import('./pages/TaskDetailPage'))
 const RendererDemoPage = lazy(() => import('./pages/RendererDemoPage'))
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
+const UnauthorizedPage = lazy(() => import('./pages/UnauthorizedPage'))
+const ForbiddenPage = lazy(() => import('./pages/ForbiddenPage'))
 
 // Lives INSIDE <Router> and the theme/wallet providers: useCommandPalette()
 // calls useNavigate(), useTheme() and useWallet(), which all require their

@@ -401,6 +401,7 @@ const TaskDetailPage: React.FC = () => {
                     liveStatuses={liveStatuses}
                     selectedNodeId={selectedNodeId}
                     onNodeSelect={setSelectedNodeId}
+                    readOnly
                   />
                 </SectionErrorBoundary>
               </div>
