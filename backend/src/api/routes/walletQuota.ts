@@ -67,7 +67,7 @@ adminQuotaRouter.use(adminAuthMiddleware);
  *         description: Unauthorized
  */
 adminQuotaRouter.post(
-  "/quota/reset/:publicKey",
+  "/reset/:publicKey",
   (req: Request, res: Response) => {
     const { publicKey } = req.params;
     resetWalletDailyQuota(publicKey);

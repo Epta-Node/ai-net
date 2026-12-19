@@ -387,6 +387,41 @@ describe("Admin endpoint functionality", () => {
     });
   });
 
+  describe("GET /api/admin/queue/status scheduled jobs", () => {
+    it("lists active cron jobs from the registry", async () => {
+      const { getCronJobRegistry } = require("../src/utils/cronJob");
+      const registry = getCronJobRegistry();
+      const job = registry.add({
+        name: "test-admin-cron-job",
+        intervalMs: 60_000,
+        run: () => undefined,
+      });
+
+      try {
+        const app = buildAdminQueueApp();
+        const res = await request(app)
+          .get("/api/admin/status")
+          .set("X-Admin-API-Key", ADMIN_KEY);
+
+        expect(res.status).toBe(200);
+        expect(res.body.scheduledJobs).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              name: "test-admin-cron-job",
+              intervalMs: 60_000,
+              running: false,
+              executing: false,
+              runs: 0,
+              failures: 0,
+            }),
+          ]),
+        );
+      } finally {
+        registry.remove(job.name);
+      }
+    });
+  });
+
   describe("Dead-letter queue routes (issue #802)", () => {
     beforeEach(() => {
       jest.clearAllMocks();

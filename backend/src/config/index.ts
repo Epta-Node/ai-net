@@ -439,6 +439,19 @@ const envSchema = z.object({
   JOB_BACKOFF_MAX_MS: z.coerce.number().int().positive().default(300_000),
   /** Attempts before a job is moved to the dead-letter queue. */
   JOB_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
+
+  // ── Per-endpoint timeout budgets (#742) ─────────────────────────────────────
+  /** Deadline for POST /api/tasks (LLM submit), in ms. */
+  TIMEOUT_BUDGET_LLM_SUBMIT_MS: z.coerce.number().int().positive().default(30_000),
+  /** Deadline for ordinary GET routes, in ms. */
+  TIMEOUT_BUDGET_READ_MS: z.coerce.number().int().positive().default(5_000),
+  /** Deadline for admin/operational routes, in ms. */
+  TIMEOUT_BUDGET_ADMIN_MS: z.coerce.number().int().positive().default(10_000),
+
+  /** Days a dead-letter job is retained before the scheduled purge removes it. */
+  DLQ_RETENTION_DAYS: z.coerce.number().int().positive().default(30),
+  /** How often the dead-letter retention job runs, in ms. Default: 1 h. */
+  DLQ_PURGE_INTERVAL_MS: z.coerce.number().int().positive().default(3_600_000),
   /** Concurrent background task workers. */
   WORKER_CONCURRENCY: z.coerce.number().int().positive().default(3),
 });
