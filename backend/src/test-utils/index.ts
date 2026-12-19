@@ -10,6 +10,7 @@ import { createAgentDb, ensureAgentTable, type AgentRecord } from "../db/agents"
 import { createTaskDb } from "../db/tasks";
 import type { Task } from "../types/task";
 import type { VeniceClientLike, AgentType } from "../services/venice/types";
+import type { PaymentRecord } from "../db/index";
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  In-memory SQLite factories
@@ -90,6 +91,22 @@ export function makeTaskRecord(overrides: Partial<Task> = {}): Task {
     walletPublicKey: "GWALLETTESTKEY",
     status: "queued",
     dag: [],
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+/** Returns a valid PaymentRecord fixture. Merge `overrides` to customise fields. */
+export function makePaymentRecord(overrides: Partial<PaymentRecord> = {}): PaymentRecord {
+  const now = new Date().toISOString();
+  return {
+    taskId: "task_test001",
+    nodeId: "node_1",
+    balanceId: "balance_test001",
+    status: "locked",
+    amountStroops: BigInt("1000000"),
+    txHash: null,
     createdAt: now,
     updatedAt: now,
     ...overrides,
