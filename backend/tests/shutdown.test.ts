@@ -97,6 +97,7 @@ describe('setupGracefulShutdown', () => {
     maintenanceService: { stop: jest.Mock };
     errorRegistryMaintenance: { stop: jest.Mock };
     globalAgentRegistry: { shutdown: jest.Mock };
+    cronRegistry: { stopAll: jest.Mock };
   };
 
   beforeEach(() => {
@@ -127,6 +128,7 @@ describe('setupGracefulShutdown', () => {
       maintenanceService: { stop: jest.fn() },
       errorRegistryMaintenance: { stop: jest.fn() },
       globalAgentRegistry: { shutdown: jest.fn() },
+      cronRegistry: { stopAll: jest.fn() },
     };
   });
 
@@ -176,6 +178,7 @@ describe('setupGracefulShutdown', () => {
     expect(extras.maintenanceService.stop).toHaveBeenCalled();
     expect(extras.errorRegistryMaintenance.stop).toHaveBeenCalled();
     expect(extras.globalAgentRegistry.shutdown).toHaveBeenCalled();
+    expect(extras.cronRegistry.stopAll).toHaveBeenCalled();
 
     // Phase 3: failRunningTasks called to transition in-flight tasks
     expect(createTaskDb).toHaveBeenCalled();
@@ -238,7 +241,7 @@ describe('setupGracefulShutdown', () => {
     expect(mockProcessExit).toHaveBeenCalledWith(0);
   });
 
-  it('honours GRACEFUL_SHUTDOWN_TIMEOUT but waits for drains before exiting', async () => {
+  it('forces exit when GRACEFUL_SHUTDOWN_TIMEOUT expires', async () => {
     jest.useFakeTimers();
     let finishServerClose!: () => void;
 
@@ -254,17 +257,17 @@ describe('setupGracefulShutdown', () => {
 
     const shutdownPromise = shutdown('SIGTERM');
 
-    // At 10 seconds (old hardcoded value), should NOT have force-exited
+    // At 10 seconds (old hardcoded value), the configured 25s window remains.
     jest.advanceTimersByTime(10_000);
     expect(mockProcessExit).not.toHaveBeenCalled();
 
-    // At 25 seconds (configured value), record the timeout without exiting
+    // The configured deadline forces exit rather than waiting indefinitely.
     jest.advanceTimersByTime(15_000);
-    expect(mockProcessExit).not.toHaveBeenCalled();
+    expect(mockProcessExit).toHaveBeenCalledWith(1);
 
     finishServerClose();
     await shutdownPromise;
-    expect(mockProcessExit).toHaveBeenCalledWith(1);
+    expect(mockProcessExit).toHaveBeenCalledTimes(1);
 
     jest.useRealTimers();
   });
@@ -284,11 +287,11 @@ describe('setupGracefulShutdown', () => {
     expect(mockProcessExit).not.toHaveBeenCalled();
 
     jest.advanceTimersByTime(2_000);
-    expect(mockProcessExit).not.toHaveBeenCalled();
+    expect(mockProcessExit).toHaveBeenCalledWith(1);
 
     finishServerClose();
     await shutdownPromise;
-    expect(mockProcessExit).toHaveBeenCalledWith(1);
+    expect(mockProcessExit).toHaveBeenCalledTimes(1);
 
     jest.useRealTimers();
   });
@@ -315,7 +318,7 @@ describe('setupGracefulShutdown', () => {
     expect(mockCloseApp).toHaveBeenCalledTimes(1);
   });
 
-  it('does not force-exit while server drain is still pending', async () => {
+  it('forces exit rather than hanging when server drain is still pending', async () => {
     jest.useFakeTimers();
     let finishServerClose!: () => void;
 
@@ -328,11 +331,11 @@ describe('setupGracefulShutdown', () => {
     const shutdownPromise = shutdown('SIGINT');
 
     jest.advanceTimersByTime(10000);
-    expect(mockProcessExit).not.toHaveBeenCalled();
+    expect(mockProcessExit).toHaveBeenCalledWith(1);
 
     finishServerClose();
     await shutdownPromise;
-    expect(mockProcessExit).toHaveBeenCalledWith(1);
+    expect(mockProcessExit).toHaveBeenCalledTimes(1);
 
     jest.useRealTimers();
   });

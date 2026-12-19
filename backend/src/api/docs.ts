@@ -794,6 +794,27 @@ List endpoints support standardized query parameters:
               type: "array",
               items: { $ref: "#/components/schemas/QueueJob" },
             },
+            scheduledJobs: {
+              type: "array",
+              description:
+                "Named background interval jobs registered on this instance (for example idempotency-purge and dlq-retention).",
+              items: {
+                type: "object",
+                required: ["name", "intervalMs", "running", "executing", "runs", "failures"],
+                properties: {
+                  name: { type: "string", example: "dlq-retention" },
+                  intervalMs: { type: "integer", example: 3600000 },
+                  running: { type: "boolean", example: true },
+                  executing: { type: "boolean", example: false },
+                  runs: { type: "integer", example: 12 },
+                  failures: { type: "integer", example: 0 },
+                  startedAt: { type: "string", format: "date-time", nullable: true },
+                  lastRunAt: { type: "string", format: "date-time", nullable: true },
+                  lastFinishedAt: { type: "string", format: "date-time", nullable: true },
+                  lastError: { type: "string", nullable: true },
+                },
+              },
+            },
             veniceKeyHealth: {
               type: "array",
               description:

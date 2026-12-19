@@ -6,8 +6,8 @@ use soroban_sdk::{
     Address, Bytes, BytesN, Env, Vec,
 };
 use task_store::{
-    DataKey, Error, TaskStatus, TaskStoreContract, TaskStoreContractClient,
-    LEDGERS_PER_DAY, MAX_COMPRESSED_DAG_BYTES, MAX_TRACKED_TASKS_PER_CREATOR,
+    DataKey, Error, TaskStatus, TaskStoreContract, TaskStoreContractClient, LEDGERS_PER_DAY,
+    MAX_COMPRESSED_DAG_BYTES, MAX_TRACKED_TASKS_PER_CREATOR,
 };
 
 fn setup() -> (Env, TaskStoreContractClient<'static>) {
@@ -169,10 +169,7 @@ fn maximum_compressed_task_payload_is_bounded() {
     assert!(client.get_task_metadata(&at_limit).compressed_dag.len() <= MAX_COMPRESSED_DAG_BYTES);
 
     let over_limit = task_id(&env, 6);
-    let too_large = Bytes::from_slice(
-        &env,
-        &vec![0u8; (MAX_COMPRESSED_DAG_BYTES + 1) as usize],
-    );
+    let too_large = Bytes::from_slice(&env, &vec![0u8; (MAX_COMPRESSED_DAG_BYTES + 1) as usize]);
     assert_eq!(
         client.try_store_task_metadata(
             &submitter,
@@ -210,13 +207,12 @@ fn ttl_expiry_cleans_up_live_task_entries() {
     );
 
     let ttl = env.as_contract(&client.address, || {
-        env.storage().persistent().get_ttl(&DataKey::Task(task.clone()))
+        env.storage()
+            .persistent()
+            .get_ttl(&DataKey::Task(task.clone()))
     });
     assert_eq!(ttl, LEDGERS_PER_DAY);
 
     env.ledger().set_timestamp(1_700_000_000 + 86_400);
-    assert_eq!(
-        client.try_get_task_metadata(&task),
-        Err(Ok(Error::Expired))
-    );
+    assert_eq!(client.try_get_task_metadata(&task), Err(Ok(Error::Expired)));
 }

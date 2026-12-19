@@ -12,8 +12,7 @@ use soroban_sdk::{
     Address, BytesN, Env, String, Vec,
 };
 use upgrade_manager::{
-    strutil::compare_versions, MigrationPlan, UpgradeError, UpgradeManager,
-    UpgradeManagerClient,
+    strutil::compare_versions, MigrationPlan, UpgradeError, UpgradeManager, UpgradeManagerClient,
 };
 
 // ── Helper Functions ────────────────────────────────────────────────────────
@@ -424,7 +423,10 @@ fn test_version_comparison_malformed_returns_none() {
 
     // Malformed versions should return None
     assert_eq!(compare_versions(&s(&env, "1.x.0"), &s(&env, "1.0.0")), None);
-    assert_eq!(compare_versions(&s(&env, "1.0.0"), &s(&env, "v2.0.0")), None);
+    assert_eq!(
+        compare_versions(&s(&env, "1.0.0"), &s(&env, "v2.0.0")),
+        None
+    );
     assert_eq!(compare_versions(&s(&env, ""), &s(&env, "1.0.0")), None);
     assert_eq!(compare_versions(&s(&env, "abc"), &s(&env, "1.0.0")), None);
 }

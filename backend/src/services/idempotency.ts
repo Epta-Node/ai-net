@@ -54,6 +54,7 @@
 import Database from 'better-sqlite3';
 import { randomUUID } from 'crypto';
 import { createLogger } from '../utils/logger';
+import { CronJob, CronJobRegistry, getCronJobRegistry } from '../utils/cronJob';
 import { config } from '../config';
 import { resolveDatabasePath, isInMemoryPath, openDatabase } from '../db/index';
 import type { Config } from '../config';
@@ -107,6 +108,8 @@ export interface IdempotencyStoreOptions {
   pendingTtlMs?: number;
   /** Background cleanup interval in ms.  Default: 5 min.  Set to 0 to disable. */
   cleanupIntervalMs?: number;
+  /** Registry job name for the cleanup interval. Default: `idempotency-purge`. */
+  cleanupJobName?: string;
 }
 
 export interface IdempotencyStore {
@@ -138,7 +141,7 @@ export interface IdempotencyStore {
   /** Remove all expired entries.  Returns the count of deleted rows. */
   cleanup(): number;
   /** Start the background cleanup interval.  Idempotent. */
-  startCleanup(): void;
+  startCleanup(registry?: CronJobRegistry): void;
   /** Stop the background cleanup interval.  Idempotent. */
   stopCleanup(): void;
   /** Release the underlying database handle. */
@@ -297,9 +300,11 @@ export function createIdempotencyStore(
     };
   }
 
-  // ── Cleanup interval ─────────────────────────────────────────────────────
+  // ── Cleanup job ──────────────────────────────────────────────────────────
 
-  let cleanupTimer: ReturnType<typeof setInterval> | null = null;
+  let cleanupJob: CronJob | null = null;
+  let cleanupRegistry: CronJobRegistry | null = null;
+  const cleanupJobName = options.cleanupJobName ?? 'idempotency-purge';
 
   // ── Public API ───────────────────────────────────────────────────────────
 
@@ -410,31 +415,34 @@ export function createIdempotencyStore(
       return deleted;
     },
 
-    startCleanup(): void {
-      if (cleanupTimer !== null) return;
+    startCleanup(registry: CronJobRegistry = getCronJobRegistry()): void {
+      if (cleanupJob !== null) return;
       if (cleanupIntervalMs <= 0) return;
 
-      // Run an initial cleanup on start.
+      // Run an initial cleanup on start, matching the old interval behaviour.
       store.cleanup();
 
-      cleanupTimer = setInterval(() => {
-        try {
-          store.cleanup();
-        } catch (err) {
-          log.error({ err }, 'idempotency cleanup failed');
-        }
-      }, cleanupIntervalMs);
-
-      // Unref so the timer does not keep the process alive.
-      if (cleanupTimer && typeof cleanupTimer === 'object' && 'unref' in cleanupTimer) {
-        (cleanupTimer as NodeJS.Timeout).unref();
-      }
+      cleanupRegistry = registry;
+      cleanupJob = registry.add({
+        name: cleanupJobName,
+        intervalMs: cleanupIntervalMs,
+        run: () => {
+          try {
+            store.cleanup();
+          } catch (err) {
+            log.error({ err }, 'idempotency cleanup failed');
+          }
+        },
+      });
+      cleanupJob.start();
     },
 
     stopCleanup(): void {
-      if (cleanupTimer !== null) {
-        clearInterval(cleanupTimer);
-        cleanupTimer = null;
+      if (cleanupJob !== null) {
+        cleanupJob.stop();
+        cleanupRegistry?.remove(cleanupJob.name);
+        cleanupJob = null;
+        cleanupRegistry = null;
       }
     },
 

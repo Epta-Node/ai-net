@@ -1,8 +1,9 @@
 import { Request, Response, NextFunction } from 'express';
 import { randomUUID } from 'crypto';
+import { nanoid } from 'nanoid';
 import { tracingService } from '../../services/tracing';
 import { runWithTraceContext } from '../../services/traceContext';
-import { runWithLogContext } from '../../utils/logger';
+import { createLogger, runWithLogContext } from '../../utils/logger';
 
 /**
  * Parse a W3C Trace Context `traceparent` header value.
@@ -29,7 +30,7 @@ function parseTraceparent(header: string): { traceId: string; parentSpanId: stri
  *
  * ### X-Request-Id (unchanged behaviour)
  * - If the client sends an `X-Request-Id` header, that value is reused.
- * - Otherwise a new UUID v4 is generated.
+ * - Otherwise a new nanoid is generated.
  * - Attached to `res.locals.requestId` and echoed as the `X-Request-Id`
  *   response header.
  *
@@ -55,7 +56,7 @@ function parseTraceparent(header: string): { traceId: string; parentSpanId: stri
  * status `'completed'` or `'failed'`) when the response finishes.
  */
 export function requestId(req: Request, res: Response, next: NextFunction): void {
-  const id = (req.headers["x-request-id"] as string | undefined) || randomUUID();
+  const id = (req.headers['x-request-id'] as string | undefined) || nanoid();
   res.locals.requestId = id;
   req.requestId = id;
   res.setHeader("X-Request-Id", id);
@@ -92,6 +93,15 @@ export function requestId(req: Request, res: Response, next: NextFunction): void
   req.correlationId = traceId;
   res.setHeader("X-Trace-Id", traceId);
   res.setHeader('X-Correlation-ID', traceId);
+
+  const log = createLogger({
+    requestId: id,
+    traceId,
+    correlationId: traceId,
+    route: req.path,
+  });
+  req.log = log;
+  res.locals.logger = log;
 
   // ── Tracing span ──────────────────────────────────────────────────────────
   const span = tracingService.startSpan(

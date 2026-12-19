@@ -14,20 +14,17 @@
  */
 import { createApp } from '../src/api/app';
 import { openapiSpec } from '../src/api/docs';
-import { collectLiveRoutes, collectSpecOperations } from './helpers/liveRoutes';
+import {
+  collectLiveRoutes,
+  collectSpecOperations,
+  formatRouteDrift,
+  normalizePathParams,
+} from './helpers/liveRoutes';
 
 /** Operations served outside the Express router stack, with the reason. */
 const NOT_IN_ROUTER_STACK: Record<string, string> = {
   'GET /tasks/{id}/stream': 'WebSocket upgrade handler on the HTTP server',
 };
-
-function formatDiff(undocumented: string[], unserved: string[]): string {
-  const lines = [
-    ...undocumented.map((op) => `  + ${op}   (served, not in spec)`),
-    ...unserved.map((op) => `  - ${op}   (in spec, not served)`),
-  ];
-  return `OpenAPI route drift (${lines.length}):\n${lines.join('\n')}`;
-}
 
 describe('OpenAPI route drift (#748)', () => {
   let app: ReturnType<typeof createApp>;
@@ -52,12 +49,28 @@ describe('OpenAPI route drift (#748)', () => {
     expect(live).toContain('GET /health');
     expect(live).toContain('POST /api/tasks');
 
-    const undocumented = live.filter((op) => !spec.includes(op) && !(op in NOT_IN_ROUTER_STACK));
-    const unserved = spec.filter((op) => !live.includes(op) && !(op in NOT_IN_ROUTER_STACK));
+    const specNormalized = new Set(spec.map(normalizePathParams));
+    const liveNormalized = new Set(live.map(normalizePathParams));
+    const undocumented = live.filter(
+      (op) => !specNormalized.has(normalizePathParams(op)) && !(op in NOT_IN_ROUTER_STACK),
+    );
+    const unserved = spec.filter(
+      (op) => !liveNormalized.has(normalizePathParams(op)) && !(op in NOT_IN_ROUTER_STACK),
+    );
 
     if (undocumented.length > 0 || unserved.length > 0) {
-      throw new Error(formatDiff(undocumented, unserved));
+      throw new Error(formatRouteDrift(undocumented, unserved));
     }
+  });
+
+  it('renders missing method+path pairs in failure output', () => {
+    const message = formatRouteDrift(
+      ['POST /api/undocumented'],
+      ['GET /api/stale'],
+    );
+
+    expect(message).toContain('+ POST /api/undocumented   (served, not in spec)');
+    expect(message).toContain('- GET /api/stale   (in spec, not served)');
   });
 
   it('only allowlists operations the spec still declares', () => {

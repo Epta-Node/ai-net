@@ -8,6 +8,7 @@
  */
 import express from "express";
 import request from "supertest";
+import { clearVenicePingCache } from "../../services/deepHealth";
 
 // ── Bootstrap config before importing the health router ──────────────────────
 // The health router's deep-check uses getConfig() which requires loadConfig()
@@ -82,6 +83,7 @@ describe("GET /health/deep", () => {
   let db: InstanceType<typeof Database>;
 
   beforeEach(() => {
+    clearVenicePingCache();
     // Spy on global fetch — the probe uses the global fetch internally
     fetchSpy = jest.spyOn(global, "fetch" as any).mockResolvedValue({ ok: true } as Response);
     db = new Database(":memory:");
@@ -113,6 +115,8 @@ describe("GET /health/deep", () => {
     }
     // Legacy flat fields are preserved.
     expect(res.body.venice).toBe("ok");
+    expect(res.body.veniceProbe.venice).toBe("ok");
+    expect(typeof res.body.veniceProbe.latencyMs).toBe("number");
     expect(res.body.horizon).toBe("ok");
     expect(res.body.services).toEqual({ venice: "ok", horizon: "ok" });
   });
@@ -144,6 +148,8 @@ describe("GET /health/deep", () => {
     const res = await request(app).get("/health/deep");
     expect(res.status).toBe(503);
     expect(res.body.venice).toBe("unreachable");
+    expect(res.body.veniceProbe).toMatchObject({ venice: "unreachable" });
+    expect(typeof res.body.veniceProbe.latencyMs).toBe("number");
     expect(res.body.horizon).toBe("ok");
     expect(res.body.failing).toEqual(["venice"]);
   });
@@ -188,6 +194,7 @@ describe("GET /health/deep", () => {
     expect(res.status).toBe(503);
     expect(res.body.venice).toBe("unreachable");
     expect(res.body.horizon).toBe("unreachable");
+    expect(res.body.veniceProbe.venice).toBe("timeout");
   });
 
   it("returns 503 when the database write check fails", async () => {

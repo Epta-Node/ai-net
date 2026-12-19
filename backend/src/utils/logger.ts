@@ -23,7 +23,7 @@ const DEFAULT_LOG_CONTEXT = {
 const logContextStore = new AsyncLocalStorage<Record<string, unknown>>();
 
 const SECRET_KEY_RE =
-  /secret|token|api[_-]?key|password|authorization|cookie|private[_-]?key|seed|signature|jwt|credential/i;
+  /secret|token|api[_-]?key|signing[_-]?key|password|authorization|cookie|private[_-]?key|seed|signature|jwt|credential/i;
 // Prompt / LLM and HTTP payload bodies (Issue #746): logged by mistake they
 // leak user content and anything pasted into it, so they are never written.
 const BODY_KEY_RE =
@@ -72,8 +72,41 @@ function redactByKey(key: string | undefined, value: unknown): unknown {
   return value;
 }
 
-function serializeError(error: Error): Record<string, unknown> {
-  const maybeCoded = error as Error & {
+/** Pino redaction paths for common secret names; the recursive sanitizer also covers deeper nesting. */
+export const PINO_REDACTION_PATHS = [
+  "secretKey",
+  "*.secretKey",
+  "*.*.secretKey",
+  "apiKey",
+  "*.apiKey",
+  "*.*.apiKey",
+  "signingKey",
+  "*.signingKey",
+  "*.*.signingKey",
+  "token",
+  "*.token",
+  "*.*.token",
+  "*.secret",
+  "*.password",
+  "*.authorization",
+  "*.privateKey",
+  "*.seed",
+  "*.cookie",
+  "*.api_key",
+  "*.signature",
+  "*.jwt",
+  "*.veniceApiKey",
+  "*.headers.authorization",
+  "*.headers.cookie",
+  '*.headers["x-api-key"]',
+  '*.headers["set-cookie"]',
+  "*.prompt",
+  "*.completion",
+];
+
+/** Serialize only safe, known error fields; provider config/request objects are deliberately excluded. */
+export function serializeError(error: unknown): Record<string, unknown> {
+  const maybeCoded = (error instanceof Error ? error : {}) as Error & {
     code?: unknown;
     status?: unknown;
     statusCode?: unknown;
@@ -81,9 +114,9 @@ function serializeError(error: Error): Record<string, unknown> {
   };
 
   return sanitizeLogPayload({
-    name: error.name,
-    message: error.message,
-    stack: error.stack,
+    name: error instanceof Error ? error.name : undefined,
+    message: error instanceof Error ? error.message : String(error),
+    stack: error instanceof Error ? error.stack : undefined,
     code: maybeCoded.code,
     status: maybeCoded.status,
     statusCode: maybeCoded.statusCode,
@@ -102,6 +135,7 @@ export function sanitizeLogPayload(
   if ((key === "req" || key === "res") && typeof value === "object" && value !== null) {
     return sanitizeLogPayload(logSerializers[key](value as never), undefined, seen);
   }
+  if (key === "err") return serializeError(value);
 
   if (typeof value === "string") return truncateField(redactString(value));
   if (typeof value !== "object" || value === null) return value;
@@ -192,27 +226,7 @@ function createBaseLogger(destination?: DestinationStream): Logger {
     // custom recursive sanitizer runs. This covers keys nested at any depth.
     redact: {
       censor: REDACTED,
-      paths: [
-        '*.apiKey',
-        '*.secret',
-        '*.password',
-        '*.token',
-        '*.authorization',
-        '*.privateKey',
-        '*.seed',
-        '*.cookie',
-        '*.api_key',
-        '*.secretKey',
-        '*.signature',
-        '*.jwt',
-        '*.veniceApiKey',
-        '*.headers.authorization',
-        '*.headers.cookie',
-        '*.headers["x-api-key"]',
-        '*.headers["set-cookie"]',
-        '*.prompt',
-        '*.completion',
-      ],
+      paths: PINO_REDACTION_PATHS,
     },
     // Auto-inject traceId / spanId / parentSpanId from the active
     // AsyncLocalStorage trace context (Issue #407 / #494) so every log line in

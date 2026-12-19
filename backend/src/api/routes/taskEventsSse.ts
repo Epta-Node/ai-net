@@ -131,6 +131,9 @@ export function createTaskEventsSseHandler(options: TaskEventsSseOptions): Reque
 
   return (req: Request, res: Response, next: NextFunction): void => {
     try {
+      if (hub.isShuttingDown) {
+        throw new AppError("Server is shutting down", 503, "SERVER_SHUTTING_DOWN");
+      }
       if (!isEnabled("streaming_responses")) {
         throw new AppError("Streaming responses are disabled", 404, "NOT_FOUND", {
           feature: "streaming_responses",

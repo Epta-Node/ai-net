@@ -20,7 +20,7 @@ import { closeDb } from "./db/index";
 import { closeAuthDb } from "./db/auth";
 import { closeErrorDb } from "./db/errorRegistry";
 import { closeTaskDb, getTaskDb, createTaskDb } from "./db/tasks";
-import { closeJobDb } from "./queue";
+import { closeJobDb, createDlqRetentionJob, getGlobalJobQueue } from "./queue";
 import { closeEventStore, getEventStore } from "./events/eventStore";
 import { createDefaultReconciliationService, closeReconciliationDb } from "./services/reconciliation";
 import { DbMaintenanceService, defaultMaintenanceDatabases } from "./services/dbMaintenance";
@@ -28,6 +28,7 @@ import { ErrorRegistryMaintenanceService } from "./services/errorRegistryMainten
 import { EventRetentionService } from "./services/eventRetention";
 import { runDefaultEventColdArchive } from "./events/eventColdArchive";
 import { createLogger } from "./utils/logger";
+import { getCronJobRegistry } from "./utils/cronJob";
 import { redactedConfigSnapshot } from "./config";
 import { runStartupMigrations } from "./db/migrations/startup";
 import { getDefaultIdempotencyStore, resetDefaultIdempotencyStore } from "./services/idempotency";
@@ -89,7 +90,8 @@ async function main() {
     // the validated config so it uses the correct file-backed database and
     // honours IDEMPOTENCY_TTL_MS / IDEMPOTENCY_CLEANUP_MS from the env.
     const idempotencyStore = getDefaultIdempotencyStore(config);
-    idempotencyStore.startCleanup();
+    const cronRegistry = getCronJobRegistry();
+    idempotencyStore.startCleanup(cronRegistry);
 
     // Start SQLite maintenance (WAL checkpoint, vacuum, backup)
     const maintenanceService = new DbMaintenanceService(defaultMaintenanceDatabases(), {
@@ -128,6 +130,17 @@ async function main() {
       jobWorkerStopTimeoutMs: config.GRACEFUL_SHUTDOWN_TIMEOUT * 1000,
     });
 
+    // Register the scheduled dead-letter purge beside the idempotency cleanup
+    // job that `startCleanup` added to the same registry, then arm every timer
+    // through one start hook. Shutdown stops the whole registry at once.
+    cronRegistry.register(
+      createDlqRetentionJob(getGlobalJobQueue(), {
+        intervalMs: config.DLQ_PURGE_INTERVAL_MS,
+        retentionDays: config.DLQ_RETENTION_DAYS,
+      }),
+    );
+    cronRegistry.startAll();
+
     const port = config.PORT;
 
     httpServer.listen(port, () => {
@@ -140,9 +153,10 @@ async function main() {
       reconciliationService,
       maintenanceService,
       errorRegistryMaintenance,
-        eventRetention,
+      eventRetention,
       globalAgentRegistry,
       idempotencyStore,
+      cronRegistry,
     });
 
   } catch (error) {
@@ -159,12 +173,14 @@ export interface GracefulShutdownExtras {
   eventRetention?: { stop(): void | Promise<void> };
   globalAgentRegistry?: { shutdown(): void };
   idempotencyStore?: { stopCleanup(): void; close(): void };
+  cronRegistry?: { stopAll(): void };
 }
 /**
  * SIGTERM/SIGINT handler: stop accepting new work, drain in-flight jobs and
  * the WebSocket stream, flush the event store, close every database
- * connection, then exit. Exceeding `config.GRACEFUL_SHUTDOWN_TIMEOUT` marks
- * the shutdown as timed out, but does not bypass active writes or DB closure.
+ * connection, then exit. `config.GRACEFUL_SHUTDOWN_TIMEOUT` is the hard upper
+ * bound; if drains do not finish in time, active HTTP connections are closed
+ * and the process exits nonzero.
  *
  * In-flight tasks are drained (via `closeApp`, which awaits the job
  * worker's stop()) rather than force-failed, keeping the pool available for
@@ -188,9 +204,13 @@ export function setupGracefulShutdown(
     const timeoutDuration = (config.GRACEFUL_SHUTDOWN_TIMEOUT ?? 30) * 1000;
     let timedOut = false;
     let shutdownFailed = false;
+    let forcedExit = false;
     const forcedTimeout = setTimeout(() => {
       timedOut = true;
-      logger.error({ signal, timeoutSeconds: timeoutDuration / 1000 }, "shutdown exceeded its timeout; waiting for active work to settle");
+      forcedExit = true;
+      logger.error({ signal, timeoutSeconds: timeoutDuration / 1000 }, "shutdown exceeded its drain window; forcing process exit");
+      httpServer.closeAllConnections?.();
+      process.exit(1);
     }, timeoutDuration);
 
     try {
@@ -216,6 +236,7 @@ export function setupGracefulShutdown(
       Promise.resolve().then(() => extras.eventRetention?.stop()),
       Promise.resolve().then(() => extras.globalAgentRegistry?.shutdown()),
       Promise.resolve().then(() => extras.idempotencyStore?.stopCleanup()),
+      Promise.resolve().then(() => extras.cronRegistry?.stopAll()),
     ]);
     for (const result of stopResults) {
       if (result.status === "rejected") {
@@ -260,7 +281,7 @@ export function setupGracefulShutdown(
 
     logger.info({ signal }, "graceful shutdown complete");
     clearTimeout(forcedTimeout);
-    process.exit(shutdownFailed || timedOut ? 1 : 0);
+    if (!forcedExit) process.exit(shutdownFailed || timedOut ? 1 : 0);
   };
 
   process.on("SIGTERM", () => shutdown("SIGTERM"));

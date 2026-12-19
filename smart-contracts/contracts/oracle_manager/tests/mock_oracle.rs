@@ -450,7 +450,10 @@ fn test_full_flow_register_oracle_update_price_read_price() {
     let pair = Symbol::new(&env, "XLM_USD");
 
     // Initially without oracle, resolve_price fails
-    assert_eq!(contract_err(mgr.try_resolve_price(&pair)), Error::NoPriceAvailable);
+    assert_eq!(
+        contract_err(mgr.try_resolve_price(&pair)),
+        Error::NoPriceAvailable
+    );
 
     // 2. Register oracle
     let feed_id = env.register(MockOracle, ());

@@ -121,7 +121,7 @@ export function errorHandler(
   const requestId = (res.locals.requestId as string | undefined) ?? "unknown";
   const path = req.path;
 
-  const log = createLogger({
+  const log = res.locals.logger ?? createLogger({
     ...(res.locals.logContext as Record<string, unknown> | undefined),
     requestId,
     traceId: correlationId,

@@ -361,6 +361,19 @@ const envSchema = z.object({
   /** Maximum cached quality scores before LRU eviction. Default: 500 (#812) */
   QUALITY_SCORER_CACHE_MAX_ENTRIES: z.coerce.number().int().positive().default(500),
 
+  // ── DAG limits and decomposition guards ──────────────────────────────────────
+  /** Maximum nodes allowed in a decomposed DAG. Default: 10 */
+  DAG_MAX_NODES: z.coerce.number().int().positive().default(10),
+  /** Maximum edges allowed in a decomposed DAG. Default: 12 */
+  DAG_MAX_EDGES: z.coerce.number().int().positive().default(12),
+  /** Maximum depth allowed in a decomposed DAG. Default: 4 */
+  DAG_MAX_DEPTH: z.coerce.number().int().positive().default(4),
+  /** When true, oversized DAGs are trimmed to fit; when false, rejected. Default: false (reject) */
+  DAG_TRIM_MODE: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .default('false'),
+
   // ── Admin Control Configuration ─────────────────────────────────────────────
   /** Enable read-only mode for the API. Default: false */
   AI_NET_READ_ONLY: z
@@ -426,6 +439,19 @@ const envSchema = z.object({
   JOB_BACKOFF_MAX_MS: z.coerce.number().int().positive().default(300_000),
   /** Attempts before a job is moved to the dead-letter queue. */
   JOB_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
+
+  // ── Per-endpoint timeout budgets (#742) ─────────────────────────────────────
+  /** Deadline for POST /api/tasks (LLM submit), in ms. */
+  TIMEOUT_BUDGET_LLM_SUBMIT_MS: z.coerce.number().int().positive().default(30_000),
+  /** Deadline for ordinary GET routes, in ms. */
+  TIMEOUT_BUDGET_READ_MS: z.coerce.number().int().positive().default(5_000),
+  /** Deadline for admin/operational routes, in ms. */
+  TIMEOUT_BUDGET_ADMIN_MS: z.coerce.number().int().positive().default(10_000),
+
+  /** Days a dead-letter job is retained before the scheduled purge removes it. */
+  DLQ_RETENTION_DAYS: z.coerce.number().int().positive().default(30),
+  /** How often the dead-letter retention job runs, in ms. Default: 1 h. */
+  DLQ_PURGE_INTERVAL_MS: z.coerce.number().int().positive().default(3_600_000),
   /** Concurrent background task workers. */
   WORKER_CONCURRENCY: z.coerce.number().int().positive().default(3),
 });

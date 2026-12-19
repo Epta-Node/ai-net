@@ -20,6 +20,7 @@ import {
   walletTransferSchemaWithBalance,
   type WalletTransferValues,
 } from "../../schemas/wallet";
+import { FormError } from "../common/FormError";
 import styles from "./SendXLMForm.module.css";
 import { formatXlm } from "../../utils/format";
 

@@ -1080,7 +1080,12 @@ mod ttl_cleanup_tests {
         id: &BytesN<32>,
         creator: &Address,
     ) {
-        client.create_task(id, creator, &BytesN::from_array(env, &[0xBB; 32]), &1_000_000);
+        client.create_task(
+            id,
+            creator,
+            &BytesN::from_array(env, &[0xBB; 32]),
+            &1_000_000,
+        );
     }
 
     fn ttl_of(env: &Env, client: &TaskStoreContractClient<'_>, key: DataKey) -> u32 {
@@ -1106,7 +1111,10 @@ mod ttl_cleanup_tests {
         let meta = client.get_task_metadata(&id);
         assert_eq!(meta.expires_at, BASE_TS + SECS_PER_DAY);
 
-        assert_eq!(ttl_of(&env, &client, DataKey::Task(id.clone())), LEDGERS_PER_DAY);
+        assert_eq!(
+            ttl_of(&env, &client, DataKey::Task(id.clone())),
+            LEDGERS_PER_DAY
+        );
         assert_eq!(
             ttl_of(&env, &client, DataKey::TaskHistory(id.clone())),
             LEDGERS_PER_DAY
@@ -1135,11 +1143,13 @@ mod ttl_cleanup_tests {
         );
 
         // Readable one second before expiry.
-        env.ledger().set_timestamp(BASE_TS + u64::from(DEFAULT_TTL_DAYS) * SECS_PER_DAY - 1);
+        env.ledger()
+            .set_timestamp(BASE_TS + u64::from(DEFAULT_TTL_DAYS) * SECS_PER_DAY - 1);
         assert!(client.try_get_task(&id).is_ok());
 
         // Expired at the boundary.
-        env.ledger().set_timestamp(BASE_TS + u64::from(DEFAULT_TTL_DAYS) * SECS_PER_DAY);
+        env.ledger()
+            .set_timestamp(BASE_TS + u64::from(DEFAULT_TTL_DAYS) * SECS_PER_DAY);
         assert_eq!(client.try_get_task(&id), Err(Ok(Error::Expired)));
     }
 
@@ -1165,12 +1175,19 @@ mod ttl_cleanup_tests {
         assert_eq!(result.tasks_checked, 1);
         assert_eq!(result.tasks_expired, 1);
         // Task + TaskHistory + TaskVersionCount + TaskCreator = up to 4 entries.
-        assert!(result.entries_removed >= 2, "expected at least 2 entries removed");
+        assert!(
+            result.entries_removed >= 2,
+            "expected at least 2 entries removed"
+        );
 
         // All task keys must be gone.
         assert!(!has_key(&env, &client, DataKey::Task(id.clone())));
         assert!(!has_key(&env, &client, DataKey::TaskHistory(id.clone())));
-        assert!(!has_key(&env, &client, DataKey::TaskVersionCount(id.clone())));
+        assert!(!has_key(
+            &env,
+            &client,
+            DataKey::TaskVersionCount(id.clone())
+        ));
         assert!(!has_key(&env, &client, DataKey::TaskCreator(id.clone())));
 
         // Calling cleanup again on the same (now-absent) id must succeed silently.
@@ -1189,7 +1206,8 @@ mod ttl_cleanup_tests {
         lifecycle_task(&env, &client, &id, &creator);
 
         // Advance past the default TTL.
-        env.ledger().set_timestamp(BASE_TS + u64::from(DEFAULT_TTL_DAYS) * SECS_PER_DAY);
+        env.ledger()
+            .set_timestamp(BASE_TS + u64::from(DEFAULT_TTL_DAYS) * SECS_PER_DAY);
 
         let batch = Vec::from_array(&env, [id.clone()]);
         let result = client.cleanup_expired_tasks(&batch);
@@ -1357,7 +1375,8 @@ mod ttl_cleanup_tests {
         lifecycle_task(&env, &client, &id, &creator);
 
         // Expire the task.
-        env.ledger().set_timestamp(BASE_TS + u64::from(DEFAULT_TTL_DAYS) * SECS_PER_DAY);
+        env.ledger()
+            .set_timestamp(BASE_TS + u64::from(DEFAULT_TTL_DAYS) * SECS_PER_DAY);
 
         assert_eq!(
             client.try_extend_task_ttl(&id, &creator, &1u32),
@@ -1394,4 +1413,78 @@ mod ttl_cleanup_tests {
             Err(Ok(Error::NotFound))
         );
     }
+}
+
+// ── Event versioning rules (#1155) ───────────────────────────────────────────
+
+#[test]
+fn event_versions_never_decrease_across_a_lifecycle() {
+    let f = fixture();
+    let id = task_id(&f, 1);
+    create(&f, &id, &f.submitter, 1_000);
+    let created: LifecycleTaskCreatedEvent = f.env.events().all().get(0).unwrap().2.into_val(&f.env);
+
+    f.client
+        .update_status(&id, &TaskStatus::Queued, &f.submitter);
+    let queued: LifecycleStatusChangedEvent =
+        f.env.events().all().get(0).unwrap().2.into_val(&f.env);
+    f.client
+        .update_status(&id, &TaskStatus::Assigned, &f.submitter);
+    let assigned: LifecycleStatusChangedEvent =
+        f.env.events().all().get(0).unwrap().2.into_val(&f.env);
+
+    // The event schema version is monotonic: later events are never older.
+    assert!(created.version >= 1);
+    assert!(queued.version >= created.version);
+    assert!(assigned.version >= queued.version);
+    assert_eq!(assigned.version, TASK_LIFECYCLE_EVENT_VERSION);
+    // The per-task record version strictly increases with each transition.
+    assert!(assigned.record_version > queued.record_version);
+}
+
+#[test]
+fn an_older_version_payload_is_still_read_by_the_current_reader() {
+    let f = fixture();
+    let id = task_id(&f, 1);
+    // A payload stamped with an earlier schema version than the current one.
+    let older = LifecycleStatusChangedEvent {
+        version: TASK_LIFECYCLE_EVENT_VERSION - 1,
+        task_id: id.clone(),
+        record_version: 2,
+        from_status: TaskStatus::Created,
+        to_status: TaskStatus::Queued,
+        updater: f.submitter.clone(),
+        updated_at: 1_700_000_000,
+    };
+
+    let encoded: soroban_sdk::Val = older.clone().into_val(&f.env);
+    let parsed: LifecycleStatusChangedEvent = encoded.into_val(&f.env);
+
+    assert_eq!(parsed, older);
+    assert!(parsed.version <= TASK_LIFECYCLE_EVENT_VERSION);
+}
+
+#[test]
+fn event_topic_names_are_locked() {
+    let f = fixture();
+    let id = task_id(&f, 1);
+    create(&f, &id, &f.submitter, 1_000);
+    f.client
+        .update_status(&id, &TaskStatus::Queued, &f.submitter);
+
+    // Topics are part of the public consumer contract: renaming one is a
+    // breaking change and must fail here.
+    let created_topics = (symbol_short!("task_life"), symbol_short!("created"));
+    let status_topics = (symbol_short!("task_life"), symbol_short!("status"));
+
+    let events = f.env.events().all();
+    assert_eq!(events.get(0).unwrap().1, status_topics.into_val(&f.env));
+
+    let g = fixture();
+    let gid = task_id(&g, 2);
+    create(&g, &gid, &g.submitter, 1_000);
+    assert_eq!(
+        g.env.events().all().get(0).unwrap().1,
+        created_topics.into_val(&g.env)
+    );
 }
