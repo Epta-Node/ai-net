@@ -22,6 +22,7 @@ function toAgentRecord(row: any): AgentRecord {
     reputationScore: Number(row.reputation_score ?? row.reputationScore ?? 0),
     reputationUpdatedAt: row.reputation_updated_at ?? undefined,
     lastSeenAt: row.lastSeenAt,
+    lastHeartbeatAt: row.lastHeartbeatAt ?? undefined,
     status: row.status,
     bondAmountXLM: row.bondAmountXLM,
     tasksCompleted: row.tasksCompleted,
@@ -39,6 +40,7 @@ export interface AgentRecord {
   reputationScore: number;
   reputationUpdatedAt?: string;
   lastSeenAt: string;
+  lastHeartbeatAt?: string;
   status: 'online' | 'offline';
   bondAmountXLM?: number;
   tasksCompleted?: number;
@@ -97,6 +99,7 @@ export function ensureAgentTable(db: Database.Database): void {
       reputation_score REAL NOT NULL DEFAULT 2.5,
       reputation_updated_at TIMESTAMP,
       lastSeenAt       TEXT NOT NULL,
+      lastHeartbeatAt  TEXT,
       status           TEXT NOT NULL DEFAULT 'online',
       bondAmountXLM    REAL NOT NULL DEFAULT 0,
       tasksCompleted   INTEGER NOT NULL DEFAULT 0,
@@ -114,6 +117,8 @@ export function ensureAgentTable(db: Database.Database): void {
     "ALTER TABLE agents ADD COLUMN staleSince TEXT",
     "ALTER TABLE agents ADD COLUMN reputation_score REAL NOT NULL DEFAULT 0",
     "ALTER TABLE agents ADD COLUMN reputation_updated_at TIMESTAMP",
+    // Heartbeat tracking for agent staleness detection (Issue #1107).
+    "ALTER TABLE agents ADD COLUMN lastHeartbeatAt TEXT",
   ];
   for (const sql of migrations) {
     try {
