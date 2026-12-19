@@ -11,10 +11,12 @@ import { TaskCostPanel } from '../components/tasks/TaskCostPanel';
 import { ConnectionStatus } from '../components/tasks/ConnectionStatus';
 import { getTaskCost } from '../services/api';
 import type { TaskCost } from '../types/api';
-import { Skeleton, SkeletonText } from '../components/common/Skeleton';
+import { LoadingStatus, Skeleton, SkeletonText } from '../components/common/Skeleton';
 import { DAGPreview } from '../components/agents/DAGPreview';
+import SectionErrorBoundary from '../components/common/SectionErrorBoundary';
 import { NodeDetailPanel, type NodeDetailData } from '../components/agents/NodeDetailPanel';
 import { AlertCircle, CheckCircle2, Play, RefreshCw } from 'lucide-react';
+import { DownloadReportButton } from '../components/dashboard/DownloadReportButton';
 
 /**
  * Context-aware skeleton that mirrors the task detail layout (header, DAG
@@ -24,11 +26,10 @@ export const TaskDetailSkeleton: React.FC = () => {
   const { t } = useTranslation();
 
   return (
-    <div
+    <LoadingStatus
       className="space-y-6"
       data-testid="task-detail-skeleton"
-      aria-busy="true"
-      aria-label={t('a11y.loadingTaskDetails')}
+      label={t('a11y.loadingTaskDetails')}
     >
       {/* Details Header */}
       <div className="glass-panel flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
@@ -79,7 +80,7 @@ export const TaskDetailSkeleton: React.FC = () => {
           <SkeletonText lines={4} />
         </div>
       </div>
-    </div>
+    </LoadingStatus>
   );
 };
 
@@ -347,11 +348,12 @@ const TaskDetailPage: React.FC = () => {
             </div>
             <div
               className={`text-xs font-extrabold capitalize mt-0.5 ${
+                // *-text tokens: the fill colours fall below 4.5:1 as 12px text (#1024).
                 task?.status === 'completed'
-                  ? 'text-[var(--status-success)]'
+                  ? 'text-[var(--status-success-text-strong)]'
                   : task?.status === 'failed'
-                    ? 'text-[var(--status-danger)]'
-                    : 'text-[var(--accent-secondary)]'
+                    ? 'text-[var(--status-danger-text)]'
+                    : 'text-[var(--accent-text-soft)]'
               }`}
             >
               {task?.status || 'queued'}
@@ -362,6 +364,7 @@ const TaskDetailPage: React.FC = () => {
           <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
             {`${t('common.status')}: ${task?.status || 'queued'}. ${t('page.task.wsStatus', { status: wsBadge.label })}`}
           </span>
+          {id && <DownloadReportButton taskId={id} status={task?.status} />}
           <button
             onClick={refetch}
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-[var(--surface-elevated)] hover:bg-[var(--surface-muted)] border border-[var(--border-strong)] transition"
@@ -392,12 +395,14 @@ const TaskDetailPage: React.FC = () => {
           {dagPreview && dagPreview.nodes.length > 0 ? (
             <div className="flex flex-col md:flex-row gap-3 p-3">
               <div className="flex-1 min-w-0">
-                <DAGPreview
-                  dagPreview={dagPreview}
-                  liveStatuses={liveStatuses}
-                  selectedNodeId={selectedNodeId}
-                  onNodeSelect={setSelectedNodeId}
-                />
+                <SectionErrorBoundary title="DAG preview">
+                  <DAGPreview
+                    dagPreview={dagPreview}
+                    liveStatuses={liveStatuses}
+                    selectedNodeId={selectedNodeId}
+                    onNodeSelect={setSelectedNodeId}
+                  />
+                </SectionErrorBoundary>
               </div>
               {selectedNode && (
                 <NodeDetailPanel node={selectedNode} onClose={() => setSelectedNodeId(null)} />
@@ -423,7 +428,9 @@ const TaskDetailPage: React.FC = () => {
           <TaskDetailTimeline nodes={nodes} outputs={outputs} />
         </div>
         <div className="lg:col-span-2">
-          <PaymentTimeline payments={payments} />
+          <SectionErrorBoundary title="Payment timeline">
+            <PaymentTimeline payments={payments} />
+          </SectionErrorBoundary>
         </div>
       </div>
     </div>

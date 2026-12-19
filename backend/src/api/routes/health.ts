@@ -102,12 +102,17 @@ router.get("/deep", cachedRoute("health"), async (_req: Request, res: Response) 
 
   const legacy = (name: "venice" | "horizon") =>
     report.dependencies[name].status === "fail" ? "unreachable" : "ok";
+  const veniceProbe = report.dependencies.venice;
 
   res.status(report.status === "fail" ? 503 : 200).json({
     ...report,
     // Flat summary fields from the original probe, kept for existing consumers.
     services: { venice: legacy("venice"), horizon: legacy("horizon") },
     venice: legacy("venice"),
+    veniceProbe: {
+      venice: veniceProbe.probeStatus ?? legacy("venice"),
+      latencyMs: veniceProbe.latencyMs,
+    },
     horizon: legacy("horizon"),
   });
 });

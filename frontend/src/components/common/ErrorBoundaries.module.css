@@ -1,0 +1,124 @@
+/* Page level: replaces the route content. */
+.page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: 560px;
+  margin: 4rem auto;
+  padding: 2.5rem 2rem;
+  text-align: center;
+  border: 1px solid var(--panel-border, var(--border-color));
+  border-radius: 16px;
+  background: var(--panel-bg, var(--bg-secondary));
+  box-shadow: var(--shadow-md);
+}
+
+.pageIcon {
+  color: var(--status-danger, #f87171);
+}
+
+.pageTitle {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.pageText {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.primaryAction,
+.secondaryAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.55rem 1.1rem;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.9rem;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.primaryAction {
+  border: 0;
+  background: var(--primary, var(--accent-secondary));
+  color: var(--text-inverse, #fff);
+}
+
+.secondaryAction {
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: inherit;
+}
+
+.secondaryAction:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.primaryAction:focus-visible,
+.secondaryAction:focus-visible {
+  outline: 2px solid var(--accent, #38bdf8);
+  outline-offset: 2px;
+}
+
+.reportStatus {
+  min-height: 1.25rem;
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+/* Section level: an inline card in place of the section. */
+.section {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem;
+  border: 1px dashed var(--status-danger, #f87171);
+  border-radius: 12px;
+  background: var(--surface-glass-subtle, transparent);
+}
+
+.sectionIcon {
+  flex-shrink: 0;
+  color: var(--status-danger, #f87171);
+}
+
+.sectionBody {
+  flex: 1;
+  min-width: 0;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-weight: 600;
+}
+
+.sectionText {
+  margin: 0.15rem 0 0;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+/* Widget level: a quiet placeholder icon. */
+.widget {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+  color: var(--text-muted, var(--text-secondary));
+  opacity: 0.7;
+}

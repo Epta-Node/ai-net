@@ -63,6 +63,7 @@ const RegisterAgentSchema = z
       .url()
       .refine((value) => /^https?:\/\//i.test(value), "Endpoint must use http or https")
       .refine(
+        // eslint-disable-next-line no-control-regex
         (value) => !/[<>"'\x60\s\x00-\x1F\x7F]/.test(value),
         "Endpoint must not contain HTML, quotes or whitespace",
       ),
@@ -250,12 +251,13 @@ export function createAgentsRouter(options: AgentsRouterOptions = {}): Router {
       res.json({
         data: {
           items: page.items,
+          nextCursor: page.nextCursor ?? null,
           pagination: { limit, nextCursor: page.nextCursor ?? null, hasNextPage: !!page.nextCursor },
         },
         _links: { self, ...(page.nextCursor ? { next: `/api/agents?${query}` } : {}) },
       });
     } catch (err) {
-      next(err instanceof ValidationError ? err : new AppError("Internal Server Error", 500, "INTERNAL_ERROR"));
+      next(err instanceof AppError ? err : new AppError("Internal Server Error", 500, "INTERNAL_ERROR"));
     }
   });
 

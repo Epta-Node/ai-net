@@ -1,7 +1,12 @@
 import React, { createContext, useEffect, useState } from 'react';
+import { useLocalStorage } from '../hooks/useLocalStorage';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 export const THEME_STORAGE_KEY = 'ainet.theme';
+
+function isThemeMode(value: unknown): value is ThemeMode {
+  return value === 'light' || value === 'dark' || value === 'system';
+}
 
 export interface ThemeContextValue {
   mode: ThemeMode;
@@ -16,15 +21,11 @@ const ThemeContext = createContext<ThemeContextValue>({
 });
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [mode, setMode] = useState<ThemeMode>(() => {
-    try {
-      const stored = localStorage.getItem(THEME_STORAGE_KEY);
-      if (stored === 'light' || stored === 'dark' || stored === 'system') return stored;
-    } catch (e) {
-      // ignore localStorage errors (e.g. sandboxed iframe or private browsing)
-    }
-    return 'system';
-  });
+  const { value: mode, setValue: setMode } = useLocalStorage<ThemeMode>(
+    THEME_STORAGE_KEY,
+    'system',
+    isThemeMode
+  );
 
   const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return true;
@@ -47,11 +48,6 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       metaThemeColor.setAttribute('content', effective === 'light' ? '#FFFFFF' : '#0A0E14');
     }
 
-    try {
-      localStorage.setItem(THEME_STORAGE_KEY, mode);
-    } catch (e) {
-      // ignore
-    }
   }, [mode, systemPrefersDark]);
 
   // Cross-tab synchronization via storage event
@@ -60,8 +56,11 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const handleStorageChange = (e: StorageEvent) => {
       if (e.key === THEME_STORAGE_KEY && e.newValue) {
-        if (e.newValue === 'light' || e.newValue === 'dark' || e.newValue === 'system') {
-          setMode(e.newValue);
+        try {
+          const parsed = JSON.parse(e.newValue) as unknown;
+          if (isThemeMode(parsed)) setMode(parsed);
+        } catch {
+          // ignore non-JSON values written by older versions
         }
       }
     };

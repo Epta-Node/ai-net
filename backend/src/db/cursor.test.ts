@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from "@jest/globals";
 import Database from "better-sqlite3";
 import { createTaskDb } from "../../src/db/tasks";
 import { createAgentDb, ensureAgentTable, type AgentRecord } from "../../src/db/agents";
-import { decodeCursor } from "../../src/db/cursor";
+import { decodeCursor, encodeCursor } from "../../src/db/cursor";
 import type { Task } from "../../src/types/task";
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
@@ -51,7 +51,8 @@ describe("TaskDb.listCursor", () => {
         status TEXT NOT NULL DEFAULT 'queued',
         dagJson TEXT NOT NULL DEFAULT '[]',
         createdAt TEXT NOT NULL,
-        updatedAt TEXT NOT NULL
+        updatedAt TEXT NOT NULL,
+        idempotencyKey TEXT
       );
       CREATE INDEX idx_tasks_wallet_created ON tasks (walletPublicKey, createdAt DESC, id DESC);
     `);
@@ -139,10 +140,13 @@ describe("TaskDb.listCursor", () => {
     expect(page.items.map((t) => t.id)).toContain("task_done");
   });
 
-  it("ignores a malformed cursor and returns the first page", () => {
-    const page = db.listCursor("wallet1", { limit: 10, cursor: "not-valid-base64url!!" });
-    // Should silently fall back to first page
-    expect(page.items).toHaveLength(10);
+  it("rejects malformed or tampered cursors", () => {
+    expect(() => db.listCursor("wallet1", { limit: 10, cursor: "not-valid-base64url!!" }))
+      .toThrow(expect.objectContaining({ code: "INVALID_CURSOR", statusCode: 400 }));
+
+    const valid = encodeCursor({ createdAt: "2024-01-01T00:00:00.000Z", id: "task_001" });
+    expect(decodeCursor(valid)).toEqual({ createdAt: "2024-01-01T00:00:00.000Z", id: "task_001" });
+    expect(decodeCursor(`${valid.slice(0, -1)}x`)).toBeNull();
   });
 });
 
@@ -177,6 +181,25 @@ describe("AgentDb.listCursor", () => {
     } while (cursor);
 
     expect(seen.size).toBe(15);
+  });
+
+  it("keeps agent traversal stable when a newer agent is inserted between pages", () => {
+    const first = db.listCursor({ limit: 5 });
+    const firstIds = first.items.map((agent) => agent.id);
+    db.upsert(makeAgent({
+      id: "agent_inserted_mid_traversal",
+      lastSeenAt: new Date("2030-01-01T00:00:00.000Z").toISOString(),
+    }));
+
+    const second = db.listCursor({ limit: 5, cursor: first.nextCursor });
+    const secondIds = second.items.map((agent) => agent.id);
+    expect(secondIds).not.toContain("agent_inserted_mid_traversal");
+    expect(secondIds.some((id) => firstIds.includes(id))).toBe(false);
+  });
+
+  it("rejects tampered cursors with INVALID_CURSOR", () => {
+    expect(() => db.listCursor({ limit: 5, cursor: "eyJpZCI6ImFnZW50XzAwMSJ9.invalid" }))
+      .toThrow(expect.objectContaining({ code: "INVALID_CURSOR", statusCode: 400 }));
   });
 
   it("uses the agent id as a stable tie breaker when timestamps match", () => {

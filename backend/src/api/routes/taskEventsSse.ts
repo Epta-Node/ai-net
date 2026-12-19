@@ -12,6 +12,7 @@ import {
   recordSseEventSent,
 } from "../../services/sseMetrics";
 import { createLogger } from "../../utils/logger";
+import { tooManyRequests } from "../middleware/tooManyRequests";
 import type { Task } from "../../types/task";
 import { toWireEvent } from "./stream";
 import type { TaskStreamHub } from "./taskStreamHub";
@@ -88,8 +89,11 @@ function parseResumeCursor(req: Request): number | undefined {
  *         description: Wallet does not own the task
  *       404:
  *         description: Task not found, or streaming responses are disabled
- *       503:
+ *       429:
  *         description: Too many concurrent SSE connections
+ *         headers:
+ *           Retry-After:
+ *             $ref: '#/components/headers/Retry-After'
  * /api/tasks/{id}/events/stream:
  *   get:
  *     summary: Server-Sent Events stream of task execution events (legacy alias)
@@ -115,8 +119,11 @@ function parseResumeCursor(req: Request): number | undefined {
  *         description: Wallet does not own the task
  *       404:
  *         description: Task not found, or streaming responses are disabled
- *       503:
+ *       429:
  *         description: Too many concurrent SSE connections
+ *         headers:
+ *           Retry-After:
+ *             $ref: '#/components/headers/Retry-After'
  */
 export function createTaskEventsSseHandler(options: TaskEventsSseOptions): RequestHandler {
   const { hub, getTask = defaultGetTask } = options;
@@ -124,6 +131,9 @@ export function createTaskEventsSseHandler(options: TaskEventsSseOptions): Reque
 
   return (req: Request, res: Response, next: NextFunction): void => {
     try {
+      if (hub.isShuttingDown) {
+        throw new AppError("Server is shutting down", 503, "SERVER_SHUTTING_DOWN");
+      }
       if (!isEnabled("streaming_responses")) {
         throw new AppError("Streaming responses are disabled", 404, "NOT_FOUND", {
           feature: "streaming_responses",
@@ -150,13 +160,14 @@ export function createTaskEventsSseHandler(options: TaskEventsSseOptions): Reque
       const open = connectionsByClient.get(clientIp) ?? 0;
       if (open >= maxConnections) {
         logger.warn({ clientIp, taskId, maxConnections }, "SSE connection limit exceeded");
-        res.set("Retry-After", "5");
-        throw new AppError(
-          "Too many concurrent event streams",
-          503,
-          "SSE_CONNECTION_LIMIT_EXCEEDED",
-          { maxConnections, retryAfterSeconds: 5 },
-        );
+        // A connection cap is a rate limit: 429 + a numeric Retry-After lets
+        // clients back off instead of hammering the endpoint blindly.
+        tooManyRequests(res, 5, {
+          code: "SSE_CONNECTION_LIMIT_EXCEEDED",
+          message: "Too many concurrent event streams",
+          details: { maxConnections, retryAfterSeconds: 5 },
+        });
+        return;
       }
       connectionsByClient.set(clientIp, open + 1);
       recordSseConnectionOpened();

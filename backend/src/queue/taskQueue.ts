@@ -214,7 +214,7 @@ export class WorkerPool {
   }) {
     this.queue = options.queue;
     this.handler = options.handler;
-    this.workerCount = Math.max(1, options.workerCount ?? Number(process.env.WORKER_CONCURRENCY ?? 3) || 3);
+    this.workerCount = Math.max(1, (options.workerCount ?? Number(process.env.WORKER_CONCURRENCY ?? 3)) || 3);
     this.leaseTimeoutMs = options.leaseTimeoutMs ?? 30_000;
     this.pollIntervalMs = options.pollIntervalMs ?? 100;
   }

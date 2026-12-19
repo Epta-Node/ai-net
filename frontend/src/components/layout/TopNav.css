@@ -1,8 +1,8 @@
 .top-nav {
   position: fixed;
   top: 0;
-  left: 0;
-  right: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
   height: 64px;
   background: var(--bg-primary);
   border-bottom: 1px solid var(--border-color);
@@ -127,7 +127,7 @@
 .notification-badge {
   position: absolute;
   top: -4px;
-  right: -4px;
+  inset-inline-end: -4px;
   min-width: 18px;
   height: 18px;
   padding: 0 4px;
@@ -165,6 +165,13 @@
   background: var(--status-success-surface-muted);
   border-color: var(--status-success-border);
   color: var(--status-success-strong);
+}
+
+/* Known address that cannot sign until the key is re-entered. Was 60%
+   opacity, which took the label below 3:1 (#1024); a dashed outline carries
+   the "not live" cue instead. */
+.wallet-chip.connected.awaiting-key {
+  border-style: dashed;
 }
 
 .wallet-chip.disconnected {

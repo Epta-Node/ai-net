@@ -8,7 +8,13 @@ import type { Mock } from 'vitest';
 import { SendXLMForm } from './SendXLMForm';
 import { useWallet } from '../../context/WalletContext';
 
-const { showToast } = vi.hoisted(() => ({ showToast: vi.fn() }));
+const { showToast, txSign, freighterSign } = vi.hoisted(() => ({
+  showToast: vi.fn(),
+  // Local Keypair signing on the built transaction; must stay unused on the
+  // Freighter path (#1020).
+  txSign: vi.fn(),
+  freighterSign: vi.fn(),
+}));
 
 const connectedWallet = {
   publicKey: 'GBRPYHIL2CI3WHZDTOOQFC6EB4PSQUMACTUN4QE2LBNVQWSRUCF6XX2H',
@@ -41,9 +47,14 @@ vi.mock('../../context/ToastContext', () => ({
   useToast: () => ({ showToast }),
 }));
 
-// Mock freighter service
-vi.mock('../../services/freighter', () => ({
-  signTransactionWithFreighter: vi.fn(),
+// Mock freighter service: no real extension API calls in tests (#1020).
+vi.mock('../../services/freighterService', () => ({
+  FreighterService: {
+    isInstalled: vi.fn(() => true),
+    connect: vi.fn(),
+    sign: freighterSign,
+    getNetwork: vi.fn(() => Promise.resolve('TESTNET')),
+  },
 }));
 
 // Mock Stellar SDK
@@ -54,7 +65,7 @@ vi.mock('@stellar/stellar-sdk', () => ({
       addMemo: vi.fn(() => builder),
       setTimeout: vi.fn(() => builder),
       build: vi.fn(() => ({
-        sign: vi.fn(),
+        sign: txSign,
         toEnvelope: () => ({ toXDR: () => 'signed-xdr' }),
       })),
     };
@@ -638,7 +649,9 @@ describe('SendXLMForm Component', () => {
         connectionMethod: 'freighter',
       });
       // Leave the Freighter signature pending so the signing state is visible
-      vi.mocked(signTransactionWithFreighter).mockReturnValue(new Promise<string>(() => {}));
+      txSign.mockClear();
+      freighterSign.mockReset();
+      freighterSign.mockReturnValue(new Promise<string>(() => {}));
 
       render(<SendXLMForm />);
 
@@ -653,7 +666,9 @@ describe('SendXLMForm Component', () => {
       fireEvent.click(await screen.findByRole('button', { name: /confirm & send/i }));
 
       await waitFor(() => {
-        expect(signTransactionWithFreighter).toHaveBeenCalledWith('signed-xdr', connectedWallet.publicKey);
+        expect(freighterSign).toHaveBeenCalledWith('signed-xdr', connectedWallet.publicKey);
+        // The secret never exists locally on this path, so Keypair signing must not run.
+        expect(txSign).not.toHaveBeenCalled();
         expect(document.getElementById('btn-confirm-payment')).toHaveTextContent('Signing with Freighter');
       });
     });

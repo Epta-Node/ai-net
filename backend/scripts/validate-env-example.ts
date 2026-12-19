@@ -1,57 +1,88 @@
 #!/usr/bin/env tsx
 /**
- * CI check to validate that .env.example documents every key in the config schema
- * and that every key in .env.example exists in the schema.
+ * CI check: `.env.example` must document every key in the config schema.
  *
- * This prevents drift between the configuration schema and documentation.
+ *   npm run check:env
+ *
+ * Exit 1 only for schema variables that are missing from the example (those
+ * are the drift that makes new contributors hit late startup failures). Keys
+ * left in the example after a config key was retired are reported as warnings
+ * so cleanup can happen separately without blocking a PR.
  */
 
 import { readFileSync } from "fs";
 import { resolve } from "path";
 import { envSchema } from "../src/config";
 
-// Extract all keys from the Zod schema
-const schemaKeys = new Set(
-  Object.keys(envSchema.shape).filter((key) => !key.startsWith("_"))
-);
+const EXAMPLE_PATH = resolve(__dirname, "../.env.example");
 
-// Parse .env.example to extract keys
-const envExamplePath = resolve(__dirname, "../.env.example");
-const envExampleContent = readFileSync(envExamplePath, "utf-8");
-
-const envExampleKeys = new Set<string>();
-const lines = envExampleContent.split("\n");
-
-for (const line of lines) {
-  const trimmed = line.trim();
-  // Match lines like KEY=value or KEY= (with or without comment)
-  const match = trimmed.match(/^([A-Z_][A-Z0-9_]*)=/);
-  if (match) {
-    envExampleKeys.add(match[1]);
-  }
+export interface EnvExampleDiff {
+  schemaKeys: string[];
+  exampleKeys: string[];
+  missing: string[];
+  stale: string[];
+  duplicates: string[];
 }
 
-// Find keys in schema but not in .env.example
-const missingInExample = [...schemaKeys].filter((key) => !envExampleKeys.has(key));
-
-// Find keys in .env.example but not in schema
-const extraInExample = [...envExampleKeys].filter((key) => !schemaKeys.has(key));
-
-if (missingInExample.length > 0 || extraInExample.length > 0) {
-  console.error("❌ .env.example does not match config schema:");
-  
-  if (missingInExample.length > 0) {
-    console.error("\nKeys in schema but missing from .env.example:");
-    missingInExample.forEach((key) => console.error(`  - ${key}`));
+/** Parse `KEY=value` lines from a dotenv file, ignoring comments and blanks. */
+export function parseEnvExample(content: string): string[] {
+  const keys: string[] = [];
+  for (const line of content.split(/\r?\n/)) {
+    const match = line.trim().match(/^([A-Za-z_][A-Z0-9_]*)\s*=/);
+    if (match) keys.push(match[1]!);
   }
-  
-  if (extraInExample.length > 0) {
-    console.error("\nKeys in .env.example but not in schema:");
-    extraInExample.forEach((key) => console.error(`  - ${key}`));
-  }
-  
-  process.exit(1);
+  return keys;
 }
 
-console.log("✅ .env.example matches config schema");
-process.exit(0);
+export function diffEnvExample(content: string): EnvExampleDiff {
+  const schemaKeys = Object.keys(envSchema.shape).filter((key) => !key.startsWith("_"));
+  const schemaSet = new Set(schemaKeys);
+  const exampleKeys = parseEnvExample(content);
+  const exampleSet = new Set(exampleKeys);
+
+  const counts = new Map<string, number>();
+  for (const key of exampleKeys) counts.set(key, (counts.get(key) ?? 0) + 1);
+
+  return {
+    schemaKeys,
+    exampleKeys,
+    missing: schemaKeys.filter((key) => !exampleSet.has(key)),
+    stale: [...exampleSet].filter((key) => !schemaSet.has(key)).sort(),
+    duplicates: [...counts.entries()].filter(([, count]) => count > 1).map(([key]) => key).sort(),
+  };
+}
+
+export function formatDiff(diff: EnvExampleDiff): string {
+  const lines: string[] = [];
+
+  if (diff.missing.length > 0) {
+    lines.push(`❌ ${diff.missing.length} config variable(s) missing from .env.example:`);
+    for (const key of diff.missing) lines.push(`  - ${key}`);
+  }
+
+  if (diff.stale.length > 0) {
+    lines.push(`⚠️  ${diff.stale.length} stale .env.example entry/entries (not in config schema):`);
+    for (const key of diff.stale) lines.push(`  - ${key}`);
+  }
+
+  if (diff.duplicates.length > 0) {
+    lines.push(`⚠️  ${diff.duplicates.length} duplicated .env.example key(s):`);
+    for (const key of diff.duplicates) lines.push(`  - ${key}`);
+  }
+
+  if (lines.length === 0) {
+    lines.push(`✅ .env.example documents all ${diff.schemaKeys.length} config variables`);
+  }
+
+  return `${lines.join("\n")}\n`;
+}
+
+function main(): void {
+  const diff = diffEnvExample(readFileSync(EXAMPLE_PATH, "utf-8"));
+  const output = formatDiff(diff);
+  if (diff.missing.length > 0) process.stderr.write(output);
+  else process.stdout.write(output);
+  process.exit(diff.missing.length > 0 ? 1 : 0);
+}
+
+if (require.main === module) main();

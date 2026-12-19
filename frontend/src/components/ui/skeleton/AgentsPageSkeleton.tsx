@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Skeleton, SkeletonCard, SkeletonTable } from '../../common/Skeleton';
+import { LoadingStatus, Skeleton, SkeletonCard, SkeletonTable } from '../../common/Skeleton';
 import styles from './AgentsPageSkeleton.module.css';
 
 const DEFAULT_CARDS = 6;
@@ -34,12 +34,10 @@ export const AgentsPageSkeleton: React.FC<AgentsPageSkeletonProps> = ({
   const { t } = useTranslation();
 
   return (
-    <div
+    <LoadingStatus
       className={[styles.skeleton, className].filter(Boolean).join(' ')}
       data-testid={testId}
-      role="status"
-      aria-busy="true"
-      aria-label={t('a11y.loadingAgentRegistry')}
+      label={t('a11y.loadingAgentRegistry')}
     >
       <div className={styles.filterBar}>
         <Skeleton variant="rect" width="100%" height="2.5rem" />
@@ -83,7 +81,7 @@ export const AgentsPageSkeleton: React.FC<AgentsPageSkeletonProps> = ({
         </div>
         <SkeletonTable rows={rows} columns={SKELETON_COLUMNS} rowTestId="agents-skeleton-row" />
       </div>
-    </div>
+    </LoadingStatus>
   );
 };
 

@@ -2,17 +2,20 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
 import { i18nReady } from './i18n'
+import { isMockingEnabled } from './mocks/enabled'
 import './styles/global.css'
+import { registerServiceWorker } from './pwa/registerServiceWorker'
 
 async function prepareApp() {
   // Wait for i18next before the first render so the UI never paints raw
   // translation keys.
   await i18nReady
 
-  // Guard the import itself so the module is excluded from the production graph.
-  if (import.meta.env.DEV || import.meta.env.MODE === 'test' || window.location.hostname === 'localhost') {
+  // Opt in explicitly with `npm run dev:mock` (VITE_MSW_ENABLED=true). The
+  // `!PROD` guard is folded at build time so Rollup removes the dynamic import
+  // and MSW never ships in production; `scripts/check-no-msw.mjs` verifies it.
+  if (!import.meta.env.PROD && isMockingEnabled(import.meta.env)) {
     try {
-      // Dynamic import with dev guard ensures Rollup can tree-shake this.
       const { worker } = await import('./mocks/browser')
       await worker.start({
         onUnhandledRequest: 'bypass',
@@ -25,6 +28,13 @@ async function prepareApp() {
     }
   }
 }
+
+// Offline support (#1023): the service worker is registered in production
+// builds only. The dynamic import keeps the registration code out of dev.
+void registerServiceWorker({
+  isProduction: import.meta.env.PROD,
+  load: () => import('virtual:pwa-register'),
+})
 
 prepareApp().then(() => {
   ReactDOM.createRoot(document.getElementById('root')!).render(

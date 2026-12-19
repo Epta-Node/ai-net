@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Star } from 'lucide-react'
 import styles from './AgentTable.module.css'
+import { formatDecimal } from '../../utils/format'
 
 interface ReputationStarsProps {
   /** Reputation score on a 0-5 scale. */
@@ -12,9 +13,10 @@ interface ReputationStarsProps {
  * fractional remainder fills the next star proportionally via a clip overlay.
  */
 export function ReputationStars({ value }: ReputationStarsProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const clamped = Math.max(0, Math.min(5, value))
-  const label = t('a11y.ratingOutOfFive', { value: clamped.toFixed(1) })
+  const formatted = formatDecimal(clamped, i18n.language, 1)
+  const label = t('a11y.ratingOutOfFive', { value: formatted })
 
   return (
     <span
@@ -37,7 +39,7 @@ export function ReputationStars({ value }: ReputationStarsProps) {
           </span>
         )
       })}
-      <span className={styles.starValue}>{clamped.toFixed(1)}</span>
+      <span className={styles.starValue}>{formatted}</span>
     </span>
   )
 }

@@ -3,8 +3,10 @@ import { useForm, Controller, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { formatDecimal } from "../../utils/format";
 import { AlertCircle } from "lucide-react";
 import { DAGPreview } from "./DAGPreview";
+import SectionErrorBoundary from "../common/SectionErrorBoundary";
 import { useTaskSubmit } from "../../hooks/useTaskSubmit";
 import { useToast } from "../../context/ToastContext";
 import { useTaskDraft } from "../../hooks/useTaskDraft";
@@ -18,11 +20,13 @@ import {
   createTaskSchema,
   type TaskFormValues,
 } from "../../schemas/task";
+import { useOnlineStatus, OFFLINE_UNAVAILABLE_KEY } from "../../hooks/useOnlineStatus";
 
 const TOTAL_STEPS = 4;
 
 export function TaskSubmissionForm() {
   const { t, i18n } = useTranslation();
+  const online = useOnlineStatus();
   const navigate = useNavigate();
   const { showToast } = useToast();
   const { load, save, clear } = useTaskDraft();
@@ -297,21 +301,12 @@ export function TaskSubmissionForm() {
             rows={6}
             className={styles.textarea}
             aria-invalid={Boolean(errors.prompt)}
-            aria-describedby="prompt-error prompt-count"
+            aria-describedby={errors.prompt ? "prompt-error prompt-count" : "prompt-count"}
           />
-          <p
-            id="prompt-error"
-            className={styles.errorText}
-            data-testid="goal-error"
-            role="alert"
-          >
-            {errors.prompt?.message}
-          </p>
-          <p
-            id="prompt-count"
-            className={styles.budgetHelper}
-            aria-live="polite"
-          >
+          <div aria-live="polite">{errors.prompt?.message ? (
+            <p id="prompt-error" className={styles.errorText} data-testid="goal-error" role="alert">{errors.prompt.message}</p>
+          ) : null}</div>
+          <p id="prompt-count" className={styles.budgetHelper} aria-live="polite">
             {t("validation.promptCharacterCount", {
               count: watchedValues.prompt?.length ?? 0,
               max: 1000,
@@ -401,9 +396,11 @@ export function TaskSubmissionForm() {
         <div className={styles.field}>
           <h3 className={styles.sectionTitle}>{t("task.submit.dagTitle")}</h3>
           <div id="dag-preview">
-            <DAGPreview
-              dagPreview={liveDag.nodes.length > 0 ? liveDag : undefined}
-            />
+            <SectionErrorBoundary title="DAG preview">
+              <DAGPreview
+                dagPreview={liveDag.nodes.length > 0 ? liveDag : undefined}
+              />
+            </SectionErrorBoundary>
           </div>
         </div>
 
@@ -444,7 +441,7 @@ export function TaskSubmissionForm() {
               <dt>{t("task.submit.budgetLabel")}</dt>
               <dd data-testid="summary-budget">
                 {typeof watchedValues.maxBudgetXLM === "number"
-                  ? watchedValues.maxBudgetXLM.toFixed(2)
+                  ? formatDecimal(watchedValues.maxBudgetXLM, i18n.language, 2)
                   : "0.10"}{" "}
                 XLM
               </dd>
@@ -464,6 +461,12 @@ export function TaskSubmissionForm() {
               id="btn-submit-task"
               className={styles.submitButton}
               disabled={isLoading}
+              // Offline (#1023): keep the tooltip reachable, cancel submission.
+              aria-disabled={!online || undefined}
+              title={!online ? t(OFFLINE_UNAVAILABLE_KEY) : undefined}
+              onClick={(e) => {
+                if (!online) e.preventDefault();
+              }}
             >
               {isLoading
                 ? t("task.submit.submitting")

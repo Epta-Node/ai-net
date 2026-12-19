@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import type { CursorPageEnvelope, TaskResponse, NodeStatus } from '../types/api';
 import { ApiError, apiClient } from '../services/api';
 import { readWalletSession } from '../services/walletSession';
+import { OFFLINE_SYNC_EVENT } from '../services/backgroundSync';
 
 // ─── Filter types ────────────────────────────────────────────────────────────
 
@@ -365,6 +366,13 @@ export function useTaskHistory(
     setHasNextPage(false);
     fetchTasks(null);
   }, [fetchTasks]);
+
+  // Reload the list once the reconnect sync has refreshed the cache (#1023).
+  useEffect(() => {
+    const onSync = () => refetch();
+    window.addEventListener(OFFLINE_SYNC_EVENT, onSync);
+    return () => window.removeEventListener(OFFLINE_SYNC_EVENT, onSync);
+  }, [refetch]);
 
   const loadMore = useCallback(() => {
     if (!loading && hasNextPage && nextCursor) fetchTasks(nextCursor);

@@ -55,7 +55,7 @@
 }
 
 .compareBtn {
-  background: var(--primary);
+  background: var(--primary-solid);
   border: none;
   color: var(--text-inverse);
   padding: 5px 14px;
@@ -95,7 +95,7 @@
   font-weight: 600;
   box-shadow: none;
   transition: background 0.15s;
-  margin-left: 4px;
+  margin-inline-start: 4px;
 }
 
 .clearBtn:hover {

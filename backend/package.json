@@ -17,13 +17,16 @@
     "test:performance": "ts-node --transpile-only tests/performance/run.ts",
     "perf": "ts-node --transpile-only tests/performance/run.ts",
     "perf:update": "ts-node --transpile-only tests/performance/run.ts --update",
-    "validate:env": "ts-node --transpile-only scripts/validate-env-example.ts",
+    "check:env": "ts-node --transpile-only scripts/validate-env-example.ts",
+    "validate:env": "npm run check:env",
+    "validate:env:runtime": "ts-node --transpile-only scripts/validate-env.ts",
     "test:watch": "jest --watch",
     "lint": "eslint src --ext .ts",
     "db:migrate": "ts-node src/db/cli.ts migrate",
     "db:migrate:status": "ts-node src/db/migrations/cli.ts --status",
     "db:rollback": "ts-node src/db/migrations/cli.ts --rollback",
-    "db:seed": "ts-node src/db/cli.ts seed"
+    "db:seed": "ts-node src/db/cli.ts seed",
+    "db:seed:load": "ts-node --transpile-only scripts/seed-load.ts"
   },
   "license": "MIT",
   "dependencies": {

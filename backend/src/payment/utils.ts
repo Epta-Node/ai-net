@@ -12,16 +12,30 @@ export class HorizonUnavailableError extends Error {
   }
 }
 
-/** 1 XLM = 10_000_000 stroops */
-export function xlmToStroops(xlm: number): bigint {
-  // toFixed(7) avoids scientific notation for very small values like 1e-7
-  const fixed = xlm.toFixed(7);
-  const [whole, frac] = fixed.split(".");
-  return BigInt(whole) * 10_000_000n + BigInt(frac);
+export class InvalidAmountError extends Error {
+  constructor() {
+    super("Amount must be a non-negative decimal with at most 7 fractional digits");
+    this.name = "InvalidAmountError";
+  }
 }
 
-export function stroopsToXlm(stroops: bigint): string {
-  const whole = stroops / 10_000_000n;
-  const frac = stroops % 10_000_000n;
+const STROOPS_PER_XLM = 10_000_000n;
+
+/** Convert an exact, non-negative XLM decimal string to stroops. */
+export function toStroops(xlm: string): bigint {
+  if (typeof xlm !== "string") throw new InvalidAmountError();
+  const match = /^(\d+)(?:\.(\d{1,7}))?$/.exec(xlm);
+  if (!match) throw new InvalidAmountError();
+
+  const whole = BigInt(match[1]);
+  const fraction = BigInt((match[2] ?? "").padEnd(7, "0") || "0");
+  return whole * STROOPS_PER_XLM + fraction;
+}
+
+/** Convert a non-negative stroop count to a fixed-precision XLM string. */
+export function toXLM(stroops: bigint): string {
+  if (typeof stroops !== "bigint" || stroops < 0n) throw new InvalidAmountError();
+  const whole = stroops / STROOPS_PER_XLM;
+  const frac = stroops % STROOPS_PER_XLM;
   return `${whole}.${frac.toString().padStart(7, "0")}`;
 }

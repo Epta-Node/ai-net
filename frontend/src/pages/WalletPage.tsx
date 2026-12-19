@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react'
 import { useTranslation, Trans } from 'react-i18next'
 import { QRCodeSVG } from 'qrcode.react'
+import WidgetErrorBoundary from '../components/common/WidgetErrorBoundary'
 import { Wallet, ExternalLink } from 'lucide-react'
 import { useWallet } from '../context/WalletContext'
 import { useWalletBalance } from '../hooks/useWalletBalance'
@@ -13,9 +14,10 @@ import { ExportButton } from '../components/wallet/ExportButton'
 import { WalletWizard } from '../components/wallet/WalletWizard'
 import { WalletConnectPanel } from '../components/wallet/WalletConnectPanel'
 import { NetworkMismatchBanner } from '../components/wallet/NetworkMismatchBanner'
-import { Skeleton, SkeletonAvatar, SkeletonCard, SkeletonText } from '../components/common/Skeleton'
+import { LoadingStatus, Skeleton, SkeletonAvatar, SkeletonCard, SkeletonText } from '../components/common/Skeleton'
 import CopyButton from '../components/common/CopyButton'
 import styles from './WalletPage.module.css'
+import { formatNumber, formatXlm } from '../utils/format'
 
 const STELLAR_EXPLORER = 'https://stellar.expert/explorer/testnet'
 
@@ -27,7 +29,7 @@ export function WalletPageSkeleton() {
   const { t } = useTranslation()
 
   return (
-    <div className={styles.page} data-testid="wallet-page-skeleton" aria-busy="true" aria-label={t('a11y.loadingWallet')}>
+    <LoadingStatus className={styles.page} data-testid="wallet-page-skeleton" label={t('a11y.loadingWallet')}>
       <div className={styles.header}>
         <h1 className={styles.title}>
           <Wallet size={24} />
@@ -58,12 +60,12 @@ export function WalletPageSkeleton() {
           <SkeletonText lines={3} />
         </SkeletonCard>
       </div>
-    </div>
+    </LoadingStatus>
   )
 }
 
 function WalletPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { publicKey, connected, ready, connectionMethod, disconnect, hasCompletedWizard } = useWallet()
   const {
     balance,
@@ -104,7 +106,7 @@ function WalletPage() {
     }
     return (
       <span className={styles.balanceAmount}>
-        {parseFloat(balance).toFixed(7)}{' '}
+        {formatXlm(parseFloat(balance) || 0, i18n.language)}{' '}
         <span className={styles.balanceLabel}>XLM</span>
       </span>
     )
@@ -124,7 +126,7 @@ function WalletPage() {
           title={t('a11y.balanceChip', { code })}
         >
           <span className={styles.balanceChipAmount} aria-label={`${parseFloat(entry.balance)} ${code}`}>
-            {new Intl.NumberFormat(undefined, { maximumFractionDigits: 7 }).format(parseFloat(entry.balance) || 0)}
+            {formatNumber(parseFloat(entry.balance) || 0, i18n.language, { maximumFractionDigits: 7 })}
           </span>
           <span className={styles.balanceChipCode}>{code}</span>
         </span>
@@ -269,7 +271,9 @@ function WalletPage() {
 
         <div className={styles.publicKeySection}>
           <div className={styles.qrCode}>
-            <QRCodeSVG value={publicKey} size={100} level="M" />
+            <WidgetErrorBoundary label="Wallet QR code">
+              <QRCodeSVG value={publicKey} size={100} level="M" />
+            </WidgetErrorBoundary>
           </div>
           <div className={styles.addressSection}>
             <p className={styles.addressLabel}>{t('wallet.publicKey')}</p>
@@ -292,6 +296,7 @@ function WalletPage() {
                 rel="noopener noreferrer"
                 className={styles.iconButton}
                 title={t('a11y.viewOnStellarExplorer')}
+                aria-label={t('a11y.viewOnStellarExplorer')}
               >
                 <ExternalLink size={16} />
               </a>

@@ -1,11 +1,17 @@
 import { getErrorMessage } from '../utils/apiErrors';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { getAgentsPage } from '../services/api'
+import { usePolling } from './usePolling'
+import { getAgentsPage, type AgentPage } from '../services/api'
+import { CACHE_EVENT, readCache, type CacheEventDetail } from '../services/offlineCache'
 import type { AgentRecord } from '../types/api'
 import { normalizeAgent } from '../utils/agentRegistry'
 import { fuzzyMatch } from '../utils/fuzzy'
 
 const REFRESH_INTERVAL = 30_000
+
+/** Offline-cache key of the first registry page, as requested by getAgentsPage() (#1023). */
+export const AGENTS_FIRST_PAGE_CACHE_KEY = '/api/agents?limit=100'
+export const isAgentsKey = (key: string) => key.startsWith('/api/agents?')
 
 export type AgentSortOption = 'relevance' | 'price_asc' | 'price_desc' | 'reputation'
 
@@ -88,24 +94,55 @@ export function useAgentRegistry(options: UseAgentRegistryOptions = {}): AgentRe
     }
   }, [])
 
+  // Stale-while-revalidate for the first page (#1023): show the cached
+  // registry immediately, and adopt the copy the reconnect sync refreshes.
+  useEffect(() => {
+    let cancelled = false
+    void readCache<{ data: AgentPage }>(AGENTS_FIRST_PAGE_CACHE_KEY).then((hit) => {
+      if (cancelled || !hit || !isFirstLoad.current) return
+      setRawAgents(hit.data.data.items.map(normalizeAgent))
+      setNextCursor(hit.data.data.pagination.nextCursor)
+      setLoading(false)
+    })
+    const onCache = (event: Event) => {
+      const detail = (event as CustomEvent<CacheEventDetail<{ data: AgentPage }>>).detail
+      if (!detail || detail.fromCache || detail.key !== AGENTS_FIRST_PAGE_CACHE_KEY) return
+      if (currentCursor.current !== undefined || !mountedRef.current) return
+      setRawAgents(detail.data.data.items.map(normalizeAgent))
+      setNextCursor(detail.data.data.pagination.nextCursor)
+      setError(null)
+    }
+    window.addEventListener(CACHE_EVENT, onCache)
+    return () => {
+      cancelled = true
+      window.removeEventListener(CACHE_EVENT, onCache)
+    }
+  }, [])
+
   useEffect(() => {
     mountedRef.current = true
-    fetchAgents()
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
-    const interval = setInterval(fetchAgents, refreshInterval)
-    const handleFocus = () => fetchAgents()
+  const pollAgents = useCallback(() => {
+    void fetchAgents()
+  }, [fetchAgents])
+
+  const { refetchIfStale } = usePolling(pollAgents, refreshInterval)
+
+  useEffect(() => {
+    const handleFocus = () => refetchIfStale()
     if (typeof window !== 'undefined') {
       window.addEventListener('focus', handleFocus)
     }
-
     return () => {
-      mountedRef.current = false
-      clearInterval(interval)
       if (typeof window !== 'undefined') {
         window.removeEventListener('focus', handleFocus)
       }
     }
-  }, [fetchAgents, refreshInterval])
+  }, [refetchIfStale])
 
   const refetch = useCallback(() => {
     fetchAgents()

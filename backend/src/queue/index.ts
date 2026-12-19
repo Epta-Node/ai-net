@@ -18,6 +18,7 @@ export * from "./jobStore";
 export * from "./worker";
 export * from "./backoff";
 export * from "./dlq";
+export * from "./dlqRetention";
 export * from "./taskQueue";
 
 /**

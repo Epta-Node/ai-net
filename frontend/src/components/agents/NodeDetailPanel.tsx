@@ -1,5 +1,7 @@
 import { useTranslation } from 'react-i18next';
+import { StatusChip } from '../common/StatusChip';
 import styles from './DAGPreview.module.css';
+import { formatDecimal } from '../../utils/format';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 // Local extensions only — types/api.ts is intentionally left untouched.
@@ -32,18 +34,18 @@ export interface NodeDetailPanelProps {
 
 const FALLBACK = '—';
 
-function formatDuration(durationMs?: number): string {
+function formatNodeDuration(durationMs: number | undefined, locale: string): string {
   if (durationMs === undefined || durationMs === null || Number.isNaN(durationMs)) {
     return FALLBACK;
   }
   if (durationMs < 1000) return `${Math.round(durationMs)}ms`;
-  return `${(durationMs / 1000).toFixed(1)}s`;
+  return `${formatDecimal(durationMs / 1000, locale, 1)}s`;
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export function NodeDetailPanel({ node, onClose }: NodeDetailPanelProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   if (!node) return null;
 
@@ -76,11 +78,8 @@ export function NodeDetailPanel({ node, onClose }: NodeDetailPanelProps) {
       <dl className={styles.panelBody}>
         <div className={styles.panelRow}>
           <dt className={styles.panelLabel}>{t('agent.dag.tooltip.status')}</dt>
-          <dd
-            className={`${styles.panelValue} ${styles[`status_${status}`] ?? ''}`}
-            data-testid="node-detail-status"
-          >
-            {status}
+          <dd className={styles.panelValue} data-testid="node-detail-status">
+            <StatusChip status={node.status ?? 'pending'} />
           </dd>
         </div>
 
@@ -108,7 +107,7 @@ export function NodeDetailPanel({ node, onClose }: NodeDetailPanelProps) {
         <div className={styles.panelRow}>
           <dt className={styles.panelLabel}>Duration</dt>
           <dd className={styles.panelValue} data-testid="node-detail-duration">
-            {formatDuration(node.timing?.durationMs)}
+            {formatNodeDuration(node.timing?.durationMs, i18n.language)}
           </dd>
         </div>
 

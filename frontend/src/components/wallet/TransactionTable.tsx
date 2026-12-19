@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { formatXlm } from '../../utils/format'
 import type { TFunction } from 'i18next'
 import { ExternalLink, ArrowUpRight, ArrowDownRight, Clock, Search, CreditCard, Send, Loader2 } from 'lucide-react'
 import type { TransactionEvent } from '../../hooks/useTransactionHistory'
@@ -10,11 +11,8 @@ import { ExportButton } from './ExportButton'
 import { DataTable, type DataTableColumn } from '../common/DataTable'
 import { SkeletonTable } from '../common/Skeleton'
 import EmptyState from '../common/EmptyState'
-import { useSelectTypeahead } from '../../hooks/useSelectTypeahead'
 
 const STELLAR_EXPLORER = 'https://stellar.expert/explorer/testnet'
-const PAGE_SIZE_OPTIONS = [10, 25, 50, 100] as const
-
 const PAGE_SIZE_OPTIONS = [10, 25, 50, 100] as const
 
 interface TransactionTableProps {
@@ -48,7 +46,6 @@ function truncateAddress(addr: string): string {
 
 export function TransactionTable({ transactions, loading, publicKey }: TransactionTableProps) {
   const { t, i18n } = useTranslation()
-  const { showToast } = useToast()
   const [search, setSearch] = useState('')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
@@ -173,7 +170,7 @@ export function TransactionTable({ transactions, loading, publicKey }: Transacti
       sortable: true,
       render: (tx) => (
         <span className={`${styles.colAmount} ${tx.direction === 'in' ? styles.amountIn : styles.amountOut}`}>
-          {tx.direction === 'in' ? '+' : '-'}{parseFloat(tx.amount).toFixed(7)} XLM
+          {tx.direction === 'in' ? '+' : '-'}{formatXlm(parseFloat(tx.amount) || 0, i18n.language)} XLM
         </span>
       ),
       width: '14%',
@@ -201,7 +198,7 @@ export function TransactionTable({ transactions, loading, publicKey }: Transacti
       key: 'txHash',
       header: t('wallet.tx.tx'),
       render: (tx) => (
-        <a href={`${STELLAR_EXPLORER}/tx/${tx.txHash}`} target="_blank" rel="noopener noreferrer" className={styles.txLink} title={t('a11y.viewOnStellarExplorer')}>
+        <a href={`${STELLAR_EXPLORER}/tx/${tx.txHash}`} target="_blank" rel="noopener noreferrer" className={styles.txLink} title={t('a11y.viewOnStellarExplorer')} aria-label={t('a11y.viewOnStellarExplorer')}>
           <ExternalLink size={14} />
         </a>
       ),
@@ -213,7 +210,7 @@ export function TransactionTable({ transactions, loading, publicKey }: Transacti
     <div className={styles.container}>
       <div className={styles.toolbarHeader}>
         <h3 className={styles.heading}>{t('wallet.tx.heading')}</h3>
-        <ExportButton transactions={filtered} publicKey={publicKey} />
+        <ExportButton transactions={filtered} />
       </div>
 
       <div className={styles.toolbar}>
@@ -323,7 +320,7 @@ export function TransactionTable({ transactions, loading, publicKey }: Transacti
             {t('wallet.tx.runningTotal')}:{' '}
             <span className={runningTotal >= 0 ? styles.amountIn : styles.amountOut}>
               {runningTotal >= 0 ? '+' : ''}
-              {runningTotal.toFixed(7)} XLM
+              {formatXlm(runningTotal, i18n.language)} XLM
             </span>
           </div>
         </div>

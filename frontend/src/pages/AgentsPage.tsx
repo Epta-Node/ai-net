@@ -2,8 +2,9 @@ import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import { Search } from 'lucide-react'
-import { useAgentRegistry } from '../hooks/useAgentRegistry'
+import { useAgentRegistry, isAgentsKey } from '../hooks/useAgentRegistry'
 import { AgentTable } from '../components/agents/AgentTable'
+import SectionErrorBoundary from '../components/common/SectionErrorBoundary'
 import { AgentFilterBar } from '../components/agents/AgentFilterBar'
 import { AgentFilters } from '../components/agents/AgentFilters'
 import { AgentCard } from '../components/agents/AgentCard'
@@ -21,6 +22,7 @@ import {
   type SortKey,
 } from '../utils/agentRegistry'
 import styles from './AgentsPage.module.css'
+import { LastUpdated } from '../components/offline/LastUpdated'
 
 function AgentsPage() {
   const { t } = useTranslation()
@@ -87,6 +89,7 @@ function AgentsPage() {
                   agents.length === 1 ? '' : 's'
                 }`}
           </p>
+          <LastUpdated match={isAgentsKey} />
         </div>
       </div>
 
@@ -147,14 +150,16 @@ function AgentsPage() {
                 ))}
               </div>
 
-              <AgentTable
-                agents={visibleAgents}
-                loading={loading}
-                sortKey={filters.sortKey}
-                sortDir={filters.sortDir}
-                onSort={handleSort}
-                onRowClick={setSelected}
-              />
+              <SectionErrorBoundary title="Agent table">
+                <AgentTable
+                  agents={visibleAgents}
+                  loading={loading}
+                  sortKey={filters.sortKey}
+                  sortDir={filters.sortDir}
+                  onSort={handleSort}
+                  onRowClick={setSelected}
+                />
+              </SectionErrorBoundary>
             </>
           )}
         </div>

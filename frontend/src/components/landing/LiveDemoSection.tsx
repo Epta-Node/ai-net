@@ -4,7 +4,7 @@ import { motion } from 'framer-motion'
 import { Search, ShieldAlert, FileText, CheckCircle2, Loader2 } from 'lucide-react'
 import { getStats } from '../../services/api'
 import { NetworkStats } from '../../types/api'
-import { formatNumber } from '../../utils/format'
+import { formatNumber, formatPercent } from '../../utils/format'
 
 interface DemoStep {
   key: string
@@ -149,7 +149,7 @@ const LiveDemoSection: React.FC = () => {
               </div>
               <div>
                 <span className="block text-[26px] font-bold tracking-tight text-text-primary">
-                  {stats.uptimePercent.toFixed(1)}%
+                  {formatPercent(stats.uptimePercent, i18n.language, 1)}
                 </span>
                 <span className="text-[11px] font-medium text-text-secondary uppercase tracking-[0.06em]">
                   {t('landing.demo.uptime')}

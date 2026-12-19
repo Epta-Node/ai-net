@@ -10,6 +10,7 @@ import type { EventStore, StoredEvent } from '../../events/eventStore';
 import type { Task } from '../../types/task';
 import { WS_CLOSE } from '../../types/stream';
 import { createLogger } from '../../utils/logger';
+import { normalizeRetryAfterSeconds } from '../middleware/tooManyRequests';
 import { runWithTraceContext } from '../../services/traceContext';
 import { getConfig } from '../../config';
 import {
@@ -308,6 +309,11 @@ export function attachTaskStream(deps: TaskStreamDeps): () => void {
   activeStreamServers.add(wss);
 
   const onUpgrade = (req: IncomingMessage, socket: Socket, head: Buffer): void => {
+    if (streamHub.isShuttingDown) {
+      socket.write('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');
+      socket.destroy();
+      return;
+    }
     const match = (req.url ?? '').match(STREAM_PATH);
     if (!match) {
       socket.destroy();
@@ -318,9 +324,13 @@ export function attachTaskStream(deps: TaskStreamDeps): () => void {
     const clientIp = getClientIp(req, trustProxy);
     if (!trackConnection(clientIp)) {
       logger.warn({ clientIp }, 'connection rate limit exceeded');
+      // Upgrade responses bypass Express middleware, so attach the header by
+      // hand using the same normaliser the HTTP limiters use.
+      const retryAfter = normalizeRetryAfterSeconds(5);
       socket.write(
         'HTTP/1.1 429 Too Many Requests\r\n' +
         'Content-Type: text/plain\r\n' +
+        `Retry-After: ${retryAfter}\r\n` +
         'Connection: close\r\n\r\n' +
         'Too many concurrent WebSocket connections'
       );
@@ -469,7 +479,13 @@ export function attachTaskStream(deps: TaskStreamDeps): () => void {
       // is preserved and nothing is delivered twice.
       // The subscribe/replay run inside the WS trace context so any logging
       // during delivery carries the same traceId.
-      unsubLive = streamHub.subscribe(taskId, { lastEventId: initialCursor }, deliver);
+      unsubLive = streamHub.subscribe(taskId, {
+        lastEventId: initialCursor,
+        onShutdown: () => {
+          if (ws.readyState === WebSocket.OPEN) ws.close(1001, 'Server shutting down');
+        },
+        onForceClose: () => ws.terminate(),
+      }, deliver);
       streamHub.flush(taskId);
       startHeartbeat();
 
@@ -535,7 +551,13 @@ export function attachTaskStream(deps: TaskStreamDeps): () => void {
     httpServer.off('upgrade', onUpgrade);
     activeStreamServers.delete(wss);
     for (const client of wss.clients) {
-      client.terminate();
+      if (client.readyState === WebSocket.OPEN) {
+        client.close(1001, 'Server shutting down');
+        const forceClose = setTimeout(() => client.terminate(), 1_000);
+        forceClose.unref?.();
+      } else if (client.readyState !== WebSocket.CLOSED) {
+        client.terminate();
+      }
     }
     wss.close();
     // Clear all connection trackers

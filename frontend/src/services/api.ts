@@ -8,6 +8,7 @@ import {
 import { progressStart, progressDone, progressError } from '../context/RouteProgressContext';
 import { readWalletSession } from './walletSession';
 import { getTraceparent } from './tracing';
+import { isCacheablePath, readCache, writeCache, markServedFromCache } from './offlineCache';
 
 import { ApiError, ApiTimeoutError } from './apiErrors';
 import { formatApiErrorMessage } from '../utils/apiErrors';
@@ -107,6 +108,18 @@ async function request<T>(path: string, options?: RequestOptions): Promise<T> {
         window.dispatchEvent(new CustomEvent('wallet_disconnected'));
       }
 
+      // Auth failures are mapped to dedicated route states by
+      // `AuthStatusListener` (inside the router). The event is dispatched for
+      // both statuses before the error is thrown so a caught `ApiError` still
+      // leaves the user on the right page.
+      if (response.status === 401 || response.status === 403) {
+        window.dispatchEvent(
+          new CustomEvent('app-auth-status', {
+            detail: { status: response.status, path },
+          }),
+        );
+      }
+
       if (!response.ok) {
         let message = `HTTP error! status: ${response.status}`;
         let code: string | undefined;
@@ -165,9 +178,49 @@ async function request<T>(path: string, options?: RequestOptions): Promise<T> {
   }
 }
 
+function isOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
+/**
+ * GET with the IndexedDB offline cache (#1023), for the read endpoints listed
+ * in offlineCache.ts.
+ *
+ * Online, the network answers and the cache is refreshed. Offline (or when the
+ * request fails at the network level) the last cached copy is returned and
+ * listeners are told it came from the cache, so the UI can show how stale it
+ * is. HTTP errors (4xx/5xx) are never masked by cached data.
+ */
+async function getWithOfflineCache<T>(path: string, init?: Omit<RequestInit, 'method'>): Promise<T> {
+  if (isOffline()) {
+    const hit = await readCache<T>(path);
+    if (hit) {
+      markServedFromCache(hit);
+      return hit.data;
+    }
+  }
+  try {
+    const data = await request<T>(path, { ...init, method: 'GET' });
+    void writeCache(path, data);
+    return data;
+  } catch (err) {
+    const aborted = err instanceof DOMException && err.name === 'AbortError';
+    if (!(err instanceof ApiError) && !aborted) {
+      const hit = await readCache<T>(path);
+      if (hit) {
+        markServedFromCache(hit);
+        return hit.data;
+      }
+    }
+    throw err;
+  }
+}
+
 export const apiClient = {
-  get: <T>(path: string, init?: Omit<RequestOptions, 'method'>) =>
-    request<T>(path, { ...init, method: 'GET' }),
+  get: <T>(path: string, init?: Omit<RequestInit, 'method'>) =>
+    isCacheablePath(path)
+      ? getWithOfflineCache<T>(path, init)
+      : request<T>(path, { ...init, method: 'GET' }),
     
   post: <T>(path: string, body?: unknown, init?: Omit<RequestOptions, 'method' | 'body'>) =>
     request<T>(path, {
@@ -180,9 +233,9 @@ export const apiClient = {
     request<T>(path, { ...init, method: 'DELETE' }),
 };
 
-export const getStats = async (): Promise<NetworkStats> => {
+export const getStats = async (signal?: AbortSignal): Promise<NetworkStats> => {
   // The stats router is mounted at /api/stats and defines its own /stats route.
-  return apiClient.get<NetworkStats>('/api/stats/stats');
+  return apiClient.get<NetworkStats>('/api/stats/stats', { signal });
 };
 
 /**
@@ -238,6 +291,6 @@ export const getAgents = async (): Promise<AgentRecord[]> => {
  * reputation hook and the AgentReputationTrend chart can render without
  * importing a non-existent symbol.
  */
-export const getAgentReputation = async (agentId: string): Promise<import('../types/agent').AgentReputation> => {
-  return apiClient.get<import('../types/agent').AgentReputation>(`/api/agents/${agentId}/reputation`);
+export const getAgentReputation = async (agentId: string, signal?: AbortSignal): Promise<import('../types/agent').AgentReputation> => {
+  return apiClient.get<import('../types/agent').AgentReputation>(`/api/agents/${agentId}/reputation`, { signal });
 };

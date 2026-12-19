@@ -15,15 +15,17 @@ import {
 import { useWallet } from "../../context/WalletContext";
 import { useToast } from "../../context/ToastContext";
 import { useWalletBalance } from "../../hooks/useWalletBalance";
-import { signTransactionWithFreighter } from "../../services/freighter";
+import { FreighterService } from "../../services/freighterService";
 import {
   walletTransferSchemaWithBalance,
   type WalletTransferValues,
 } from "../../schemas/wallet";
+import { FormError } from "../common/FormError";
 import styles from "./SendXLMForm.module.css";
+import { formatXlm } from "../../utils/format";
 
 const HORIZON_URL = "https://horizon-testnet.stellar.org";
-const TRANSACTION_FEE_XLM = (Number(BASE_FEE) / 10_000_000).toFixed(7);
+const TRANSACTION_FEE_XLM = Number(BASE_FEE) / 10_000_000;
 
 interface ConfirmationData {
   destination: string;
@@ -32,7 +34,7 @@ interface ConfirmationData {
 }
 
 export function SendXLMForm() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { publicKey, keypair, connected, connectionMethod } = useWallet();
   const { balance } = useWalletBalance(publicKey);
   const { showToast } = useToast();
@@ -40,6 +42,7 @@ export function SendXLMForm() {
   const [confirmation, setConfirmation] = useState<ConfirmationData | null>(
     null,
   );
+  const confirmRef = useFocusTrap<HTMLDivElement>(confirmation !== null);
   const [submitting, setSubmitting] = useState(false);
   const [successTx, setSuccessTx] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -125,7 +128,9 @@ export function SendXLMForm() {
 
       let signedXdr: string;
       if (connectionMethod === "freighter") {
-        signedXdr = await signTransactionWithFreighter(
+        // The secret key stays inside Freighter: the extension signs and hands
+        // back the signed envelope. No local Keypair exists on this path (#1020).
+        signedXdr = await FreighterService.sign(
           transaction.toEnvelope().toXDR("base64"),
           publicKey!,
         );
@@ -225,17 +230,10 @@ export function SendXLMForm() {
             placeholder="GABCD...1234"
             disabled={Boolean(successTx) || submitting}
             aria-invalid={Boolean(errors.destination)}
-            aria-describedby="destination-error"
+            aria-describedby={errors.destination ? "destination-error" : undefined}
             {...register("destination")}
           />
-          <p
-            id="destination-error"
-            className={styles.error}
-            role={errors.destination ? "alert" : undefined}
-            aria-live="polite"
-          >
-            {errors.destination?.message}
-          </p>
+          <FormError id="destination-error" message={errors.destination?.message} className={styles.error} />
         </div>
 
         <div className={styles.field}>
@@ -251,22 +249,15 @@ export function SendXLMForm() {
             placeholder="0.0"
             disabled={Boolean(successTx) || submitting}
             aria-invalid={Boolean(errors.amount)}
-            aria-describedby="amount-balance amount-error"
+            aria-describedby={errors.amount ? "amount-balance amount-error" : "amount-balance"}
             {...register("amount", { valueAsNumber: true })}
           />
           <p id="amount-balance" className={styles.helper}>
             {t("wallet.send.availableBalance", {
-              balance: parseFloat(balance).toFixed(7),
+              balance: formatXlm(parseFloat(balance) || 0, i18n.language),
             })}
           </p>
-          <p
-            id="amount-error"
-            className={styles.error}
-            role={errors.amount ? "alert" : undefined}
-            aria-live="polite"
-          >
-            {errors.amount?.message}
-          </p>
+          <FormError id="amount-error" message={errors.amount?.message} className={styles.error} />
         </div>
 
         <div className={styles.field}>
@@ -281,17 +272,10 @@ export function SendXLMForm() {
             maxLength={28}
             disabled={Boolean(successTx) || submitting}
             aria-invalid={Boolean(errors.memo)}
-            aria-describedby="memo-error"
+            aria-describedby={errors.memo ? "memo-error" : undefined}
             {...register("memo")}
           />
-          <p
-            id="memo-error"
-            className={styles.error}
-            role={errors.memo ? "alert" : undefined}
-            aria-live="polite"
-          >
-            {errors.memo?.message}
-          </p>
+          <FormError id="memo-error" message={errors.memo?.message} className={styles.error} />
         </div>
 
         <button
@@ -299,6 +283,13 @@ export function SendXLMForm() {
           type="submit"
           className={styles.sendButton}
           disabled={submitting || Boolean(successTx)}
+          // Offline (#1023): aria-disabled keeps the tooltip reachable, and the
+          // click (also fired by implicit Enter submission) is cancelled.
+          aria-disabled={!online || undefined}
+          title={!online ? t(OFFLINE_UNAVAILABLE_KEY) : undefined}
+          onClick={(e) => {
+            if (!online) e.preventDefault();
+          }}
         >
           {submitting ? t("wallet.send.sending") : t("wallet.send.send")}
         </button>
@@ -337,6 +328,7 @@ export function SendXLMForm() {
       {confirmation && (
         <div className={styles.overlay} onClick={handleCancelConfirm}>
           <div
+            ref={confirmRef}
             className={styles.modal}
             onClick={(e) => e.stopPropagation()}
             role="dialog"
@@ -370,7 +362,7 @@ export function SendXLMForm() {
                   {t("wallet.send.fee", { defaultValue: "Network fee" })}
                 </span>
                 <span className={styles.confirmValue}>
-                  {TRANSACTION_FEE_XLM} XLM
+                  {formatXlm(TRANSACTION_FEE_XLM, i18n.language)} XLM
                 </span>
               </div>
               {confirmation.memo && (

@@ -2,13 +2,16 @@
  * Audit routes — Issue #1004
  *
  * GET /api/admin/audit/verify — verifies the SHA-256 hash chain is intact.
- * Requires admin JWT (checked via authMiddleware).
+ * Operator-only: guarded by adminAuthMiddleware (#559), which fails closed
+ * with 503 when ADMIN_API_KEY is unset.
  */
 import { Router, Request, Response } from "express";
 import { getAuditLogger } from "../../utils/auditLogger";
-import { authMiddleware } from "../middleware/auth";
+import { adminAuthMiddleware } from "../middleware/auth";
 
 export const auditRouter = Router();
+
+auditRouter.use(adminAuthMiddleware);
 
 /**
  * @openapi
@@ -17,7 +20,7 @@ export const auditRouter = Router();
  *     summary: Verify the tamper-evident audit log hash chain
  *     tags: [Admin, Audit]
  *     security:
- *       - bearerAuth: []
+ *       - adminApiKey: []
  *     responses:
  *       200:
  *         description: Chain is intact
@@ -40,7 +43,7 @@ export const auditRouter = Router();
  *                 firstBreak:
  *                   type: integer
  */
-auditRouter.get("/verify", authMiddleware, (_req: Request, res: Response) => {
+auditRouter.get("/verify", (_req: Request, res: Response) => {
   const result = getAuditLogger().verifyChain();
   const statusCode = result.valid ? 200 : 409;
   res.status(statusCode).json(result);

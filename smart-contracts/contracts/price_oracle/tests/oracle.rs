@@ -200,7 +200,8 @@ fn zero_and_negative_prices_are_rejected_and_not_stored() {
 fn future_timestamp_is_rejected_and_not_stored() {
     let f = initialized();
     assert_eq!(
-        f.client.try_submit_price(&f.pair, &10_000_000i128, &(NOW + 1)),
+        f.client
+            .try_submit_price(&f.pair, &10_000_000i128, &(NOW + 1)),
         Err(Ok(Error::InvalidTimestamp))
     );
     assert_eq!(

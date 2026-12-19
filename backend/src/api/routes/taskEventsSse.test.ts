@@ -193,7 +193,7 @@ describe("GET /api/tasks/:id/events/stream", () => {
     await connect();
     const third = await connect();
     await third.closed;
-    expect(third.status).toBe(503);
+    expect(third.status).toBe(429);
     expect(third.headers["retry-after"]).toBe("5");
 
     first.destroy();
@@ -222,24 +222,28 @@ describe("GET /api/tasks/:id/events/stream", () => {
     await second.waitFor(": ping");
     expect(hub.activeTaskCount()).toBe(1);
 
+    // The shutdown DAGEvent is persisted and broadcast before transport close.
+    store.append(0, "ServerShutdown");
+    bus.tick();
     await hub.shutdown(2_000);
 
     for (const client of [first, second]) {
+      expect(client.body()).toContain("event: server_shutdown");
       expect(client.body()).toContain("event: close");
       expect(client.body()).toContain('data: {"type":"server_shutdown","taskId":"task_1"}');
+      expect(client.body().indexOf("event: server_shutdown")).toBeLessThan(client.body().indexOf("event: close"));
       await client.closed;
     }
     expect(hub.activeTaskCount()).toBe(0);
     expect(bus.emitter.listenerCount(TASK.id)).toBe(0);
   });
 
-  it("sends a close event to clients that connect during shutdown", async () => {
+  it("rejects new SSE connections after shutdown begins", async () => {
     await hub.shutdown(10);
     const client = await connect();
     await client.closed;
 
-    expect(client.status).toBe(200);
-    expect(client.body()).toContain("event: close");
+    expect(client.status).toBe(503);
     expect(hub.activeTaskCount()).toBe(0);
   });
 });

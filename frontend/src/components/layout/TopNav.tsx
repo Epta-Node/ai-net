@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useCallback, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useWallet, NETWORK_LABELS } from '../../context/WalletContext'
@@ -10,7 +10,9 @@ import './TopNav.css'
 import useTheme from '../../hooks/useTheme'
 import { useWalletBalance } from '../../hooks/useWalletBalance'
 import { useAnimatedCounter } from '../../hooks/useAnimatedCounter'
+import { formatDecimal } from '../../utils/format'
 import { Sun, Moon, Monitor } from 'lucide-react'
+import { ConnectWalletModal } from '../wallet/ConnectWalletModal'
 
 interface TopNavProps {
   onMenuClick: () => void
@@ -36,6 +38,20 @@ const LANGUAGE_OPTIONS: Record<
   es: { flag: '🇪🇸', nativeName: 'Español', shortLabel: 'ES' },
 }
 
+/**
+ * WCAG 2.5.3 (label in name): a speech-input user says what they see ("EN"),
+ * so the accessible name must contain the visible label (#1024).
+ */
+function languageButtonName(action: string, visibleLabel: string): string {
+  // Whole-word match for Latin labels ("en" inside "English" does not count);
+  // CJK has no word breaks, so a substring is the right test there.
+  const contains = /^[\x20-\x7e]+$/.test(visibleLabel)
+    ? new RegExp(`\\b${visibleLabel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(action)
+    : action.includes(visibleLabel)
+  // Leading with the visible label is what WCAG recommends and what Axe checks.
+  return contains ? action : `${visibleLabel}, ${action}`
+}
+
 const TopNav: React.FC<TopNavProps> = ({ 
   onMenuClick, 
   onToggleSidebar, 
@@ -44,6 +60,8 @@ const TopNav: React.FC<TopNavProps> = ({
   isDrawerOpen = false,
 }) => {
   const { publicKey, connected, connecting, ready, connectionMethod, network, networkMismatch, disconnect } = useWallet()
+  const [connectModalOpen, setConnectModalOpen] = useState(false)
+  const closeConnectModal = useCallback(() => setConnectModalOpen(false), [])
   const { t, i18n } = useTranslation()
   const location = useLocation()
   const { mode, setMode } = useTheme()
@@ -70,11 +88,10 @@ const TopNav: React.FC<TopNavProps> = ({
     return t('nav.dashboard')
   }
 
-  // `GABC…XYZ` — four leading and three trailing characters. Anything shorter
-  // is shown in full rather than truncated into something unreadable.
   const truncateKey = (key: string) => {
+    if (!key) return key
     if (key.length <= 10) return key
-    return `${key.slice(0, 4)}...${key.slice(-3)}`
+    return `${key.slice(0, 4)}…${key.slice(-3)}`
   }
 
   const networkLabel = network ? (NETWORK_LABELS[network] ?? network) : null
@@ -147,9 +164,10 @@ const TopNav: React.FC<TopNavProps> = ({
               className={`language-option ${language === activeLanguage ? 'active' : ''}`}
               onClick={() => { void i18n.changeLanguage(language) }}
               aria-pressed={language === activeLanguage}
-              aria-label={t('a11y.switchToLanguage', {
-                language: LANGUAGE_OPTIONS[language].nativeName,
-              })}
+              aria-label={languageButtonName(
+                t('a11y.switchToLanguage', { language: LANGUAGE_OPTIONS[language].nativeName }),
+                LANGUAGE_OPTIONS[language].shortLabel,
+              )}
             >
               <span className="language-flag" aria-hidden="true">
                 {LANGUAGE_OPTIONS[language].flag}
@@ -176,7 +194,7 @@ const TopNav: React.FC<TopNavProps> = ({
                 title={balanceXLM ? `${balanceXLM} XLM` : 'Loading balance...'}
                 style={{ fontSize: '11px', fontWeight: 600 }}
               >
-                {balanceLoading && !balanceXLM ? '...' : `${animatedBalance.toFixed(2)} XLM`}
+                {balanceLoading && !balanceXLM ? '...' : `${formatDecimal(animatedBalance, i18n.language, 2)} XLM`}
               </span>
               {networkLabel && (
                 <span
@@ -212,7 +230,7 @@ const TopNav: React.FC<TopNavProps> = ({
             </>
           ) : (
             <>
-              <span className="wallet-chip connected" id="wallet-pubkey-display" style={{ opacity: 0.6 }}>
+              <span className="wallet-chip connected awaiting-key" id="wallet-pubkey-display">
                 {truncateKey(publicKey)}
               </span>
               <span className="wallet-chip" style={{ fontSize: '10px', padding: '2px 6px', background: 'var(--status-warning-surface-strong)', color: 'var(--status-warning-text)' }}>
@@ -221,10 +239,23 @@ const TopNav: React.FC<TopNavProps> = ({
             </>
           )
         ) : (
-          <span className="wallet-chip disconnected" id="wallet-pubkey-display">
-            {connecting ? t('common.connecting') : t('wallet.notConnected')}
-          </span>
+          <>
+            <span className="wallet-chip disconnected" id="wallet-pubkey-display">
+              {connecting ? t('common.connecting') : t('wallet.notConnected')}
+            </span>
+            <button
+              type="button"
+              className="disconnect-btn"
+              id="btn-open-connect-wallet"
+              data-testid="open-connect-wallet"
+              onClick={() => setConnectModalOpen(true)}
+              disabled={connecting}
+            >
+              {t('wallet.connectWallet')}
+            </button>
+          </>
         )}
+        <ConnectWalletModal open={connectModalOpen} onClose={closeConnectModal} />
       </div>
     </header>
   )

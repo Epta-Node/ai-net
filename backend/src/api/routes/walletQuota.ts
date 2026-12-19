@@ -8,6 +8,7 @@
  */
 
 import { Router, Request, Response } from "express";
+import { adminAuthMiddleware } from "../middleware/auth";
 import {
   getWalletQuota,
   resetWalletDailyQuota,
@@ -41,6 +42,10 @@ walletQuotaRouter.get("/:publicKey/quota", (req: Request, res: Response) => {
 
 export const adminQuotaRouter = Router();
 
+// Operator-only (#559): guard the router itself so mounting it can never
+// expose these routes without adminAuthMiddleware.
+adminQuotaRouter.use(adminAuthMiddleware);
+
 /**
  * @openapi
  * /api/admin/quota/reset/{publicKey}:
@@ -48,7 +53,7 @@ export const adminQuotaRouter = Router();
  *     summary: Reset a wallet's daily task quota (admin only)
  *     tags: [Admin]
  *     security:
- *       - AdminJWT: []
+ *       - adminApiKey: []
  *     parameters:
  *       - in: path
  *         name: publicKey
@@ -62,7 +67,7 @@ export const adminQuotaRouter = Router();
  *         description: Unauthorized
  */
 adminQuotaRouter.post(
-  "/quota/reset/:publicKey",
+  "/reset/:publicKey",
   (req: Request, res: Response) => {
     const { publicKey } = req.params;
     resetWalletDailyQuota(publicKey);

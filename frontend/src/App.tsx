@@ -1,5 +1,5 @@
 import React, { Suspense, lazy } from 'react'
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
+import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom'
 import { I18nextProvider } from 'react-i18next'
 import i18n from './i18n'
 import { WalletProvider } from './context/WalletContext'
@@ -9,14 +9,19 @@ import { RouteProgressProvider } from './context/RouteProgressContext'
 import RouteProgressBar from './components/layout/RouteProgressBar'
 import { ThemeProvider } from './context/ThemeContext'
 import { NotFoundPage } from './pages/NotFoundPage'
+import { UnauthorizedPage } from './pages/UnauthorizedPage'
+import { ForbiddenPage } from './pages/ForbiddenPage'
+import { AuthStatusListener } from './components/auth/AuthStatusListener'
 import AppShell from './components/layout/AppShell'
 import LandingPage from './pages/LandingPage'
 import ErrorBoundary from './components/common/ErrorBoundary'
+import PageErrorBoundary from './components/common/PageErrorBoundary'
 import RouteLoader from './components/common/RouteLoader'
 import { ProtectedRoute } from './components/auth/ProtectedRoute'
 import { CommandPalette } from './components/common/CommandPalette'
 import { MotionProvider } from './components/common/MotionProvider'
 import { useCommandPalette } from './hooks/useCommandPalette'
+import { useTextDirection } from './hooks/useTextDirection'
 import './components/common/Toast.css'
 
 // Route-level code splitting: every page except LandingPage (kept eager so
@@ -28,6 +33,8 @@ const WalletPage = lazy(() => import('./pages/WalletPage'))
 const AgentsPage = lazy(() => import('./pages/AgentsPage'))
 const NewTaskPage = lazy(() => import('./pages/tasks/NewTaskPage'))
 const TaskHistoryPage = lazy(() => import('./pages/tasks/TaskHistoryPage'))
+const TaskHistoryTablePage = lazy(() => import('./pages/tasks/TaskHistoryTablePage'))
+const AgentAnalyticsPage = lazy(() => import('./pages/AgentAnalyticsPage'))
 const TaskDetailPage = lazy(() => import('./pages/TaskDetailPage'))
 const RendererDemoPage = lazy(() => import('./pages/RendererDemoPage'))
 
@@ -35,7 +42,11 @@ const RendererDemoPage = lazy(() => import('./pages/RendererDemoPage'))
 // calls useNavigate(), useTheme() and useWallet(), which all require their
 // context providers to be mounted above this component.
 const RoutedContent: React.FC = () => {
+  // Keep <html lang/dir> in step with the active locale so future RTL locales
+  // are viable (#732).
+  useTextDirection()
   const { isOpen, closePalette, commands } = useCommandPalette()
+  const { pathname } = useLocation()
 
   return (
     <>
@@ -45,6 +56,9 @@ const RoutedContent: React.FC = () => {
           path="/*"
           element={
             <AppShell>
+              {/* Page-level boundary (#1019): a crashing route keeps the shell
+                  and navigation; changing route clears the error. */}
+              <PageErrorBoundary resetKey={pathname}>
               <Suspense fallback={<RouteLoader />}>
                 <Routes>
                   <Route
@@ -72,6 +86,22 @@ const RoutedContent: React.FC = () => {
                     }
                   />
                   <Route
+                    path="/agents/:id/analytics"
+                    element={
+                      <ProtectedRoute>
+                        <AgentAnalyticsPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/tasks"
+                    element={
+                      <ProtectedRoute>
+                        <TaskHistoryTablePage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
                     path="/tasks/new"
                     element={
                       <ProtectedRoute>
@@ -95,12 +125,17 @@ const RoutedContent: React.FC = () => {
                       </ProtectedRoute>
                     }
                   />
+                  {/* Auth failure states (#731). Public so a 401/403 can land
+                      here even after the session is cleared. */}
+                  <Route path="/unauthorized" element={<UnauthorizedPage />} />
+                  <Route path="/forbidden" element={<ForbiddenPage />} />
                   {import.meta.env.DEV && (
                     <Route path="/renderer-demo" element={<RendererDemoPage />} />
                   )}
                   <Route path="*" element={<NotFoundPage />} />
                 </Routes>
               </Suspense>
+              </PageErrorBoundary>
             </AppShell>
           }
         />
@@ -127,6 +162,7 @@ const App: React.FC = () => {
                   <RouteProgressProvider>
                     <Router>
                       <RouteProgressBar />
+                      <AuthStatusListener />
                       <RoutedContent />
                     </Router>
                   </RouteProgressProvider>

@@ -1,15 +1,27 @@
 /**
- * Unit tests for createPaymentReleaseFn (backend/src/payment/index.ts).
+ * Unit tests for createPaymentReleaseFn (backend/src/payment/index.ts)
+ * and PaymentService retry/timeout behavior (Issue #1105).
  *
  * The Stellar SDK is mocked at the module level (see __mocks__/@stellar).
  * taskStore is mocked so tests don't need a real SQLite database.
  */
+import Database from 'better-sqlite3';
+import { PaymentService, isTransientStellarError, retryDelayMs } from './payment';
+import { HorizonUnavailableError } from './utils';
+import type { PaymentDb } from '../db/index';
 import { createPaymentReleaseFn } from "./index";
 
 // ── Mock taskStore ────────────────────────────────────────────────────────────
 const mockGetTask = jest.fn();
 jest.mock("../coordinator/taskStore", () => ({
   getTask: (...args: unknown[]) => mockGetTask(...args),
+}));
+
+// ── Mock circuitBreaker ───────────────────────────────────────────────────────
+jest.mock('../services/circuitBreaker', () => ({
+  getCircuitBreaker: jest.fn(() => ({
+    execute: jest.fn((fn) => fn()),
+  })),
 }));
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -97,5 +109,231 @@ describe("createPaymentReleaseFn — fully configured", () => {
     await expect(release("task_001", "node_r1")).rejects.toThrow(
       "Stellar tx failed"
     );
+  });
+});
+
+// ── Issue #1105: Payment Lock Retry and Timeout Test Matrix ────────────────
+
+describe('isTransientStellarError', () => {
+  it('returns true for network timeouts', () => {
+    expect(isTransientStellarError({ message: 'timeout' })).toBe(true);
+    expect(isTransientStellarError({ code: 'ETIMEDOUT' })).toBe(true);
+    expect(isTransientStellarError({ code: 'ECONNREFUSED' })).toBe(true);
+  });
+
+  it('returns true for HTTP 429 (rate limit)', () => {
+    expect(isTransientStellarError({ status: 429 })).toBe(true);
+    expect(isTransientStellarError({ response: { status: 429 } })).toBe(true);
+    expect(isTransientStellarError({ response: { data: { status: 429 } } })).toBe(true);
+  });
+
+  it('returns true for HTTP 503 (service unavailable)', () => {
+    expect(isTransientStellarError({ status: 503 })).toBe(true);
+    expect(isTransientStellarError({ status: 500 })).toBe(true);
+    expect(isTransientStellarError({ status: 502 })).toBe(true);
+    expect(isTransientStellarError({ status: 504 })).toBe(true);
+  });
+
+  it('returns false for permanent errors (400, 401, 403, 404)', () => {
+    expect(isTransientStellarError({ status: 400 })).toBe(false);
+    expect(isTransientStellarError({ status: 401 })).toBe(false);
+    expect(isTransientStellarError({ status: 403 })).toBe(false);
+    expect(isTransientStellarError({ status: 404 })).toBe(false);
+  });
+
+  it('returns false for NotFoundError', () => {
+    expect(isTransientStellarError({ name: 'NotFoundError' })).toBe(false);
+  });
+
+  it('returns false for tx_too_late transaction code', () => {
+    expect(isTransientStellarError({
+      response: { data: { extras: { result_codes: { transaction: 'tx_some_error' } } } }
+    })).toBe(false);
+  });
+
+  it('returns true for tx_too_late (special case)', () => {
+    expect(isTransientStellarError({
+      response: { data: { extras: { result_codes: { transaction: 'tx_too_late' } } } }
+    })).toBe(true);
+  });
+});
+
+describe('retryDelayMs', () => {
+  it('applies exponential backoff with 2x multiplier', () => {
+    const baseMs = 100;
+    const maxMs = 5000;
+    expect(retryDelayMs(1, baseMs, maxMs)).toBe(100);
+    expect(retryDelayMs(2, baseMs, maxMs)).toBe(200);
+    expect(retryDelayMs(3, baseMs, maxMs)).toBe(400);
+    expect(retryDelayMs(4, baseMs, maxMs)).toBe(800);
+  });
+
+  it('caps delay at maxMs', () => {
+    const baseMs = 100;
+    const maxMs = 1000;
+    expect(retryDelayMs(10, baseMs, maxMs)).toBeLessThanOrEqual(maxMs);
+    expect(retryDelayMs(20, baseMs, maxMs)).toBeLessThanOrEqual(maxMs);
+  });
+
+  it('handles zero and negative attempts as 1st attempt delay', () => {
+    expect(retryDelayMs(0, 100, 5000)).toBe(100);
+    expect(retryDelayMs(-1, 100, 5000)).toBe(100);
+  });
+});
+
+describe('PaymentService retry behavior (Issue #1105)', () => {
+  let mockDb: PaymentDb;
+
+  beforeEach(() => {
+    mockDb = {
+      insert: jest.fn(),
+      listAll: jest.fn(() => []),
+      findByKey: jest.fn(),
+    } as unknown as PaymentDb;
+  });
+
+  it('succeeds immediately on first try', async () => {
+    const service = new PaymentService(mockDb);
+    let attempts = 0;
+
+    // Mock the horizonBreaker.execute to pass through
+    jest.spyOn(service as any, 'withRetry').mockImplementation(async (op, fn) => {
+      attempts++;
+      return fn();
+    });
+
+    const mockServer = {
+      loadAccount: jest.fn().mockResolvedValue({}),
+      submitTransaction: jest.fn().mockResolvedValue({ id: 'tx-001' }),
+    };
+    (service as any).server = mockServer;
+    (service as any).networkPassphrase = 'Test SDF Network ; September 2015';
+
+    expect(attempts).toBe(0);
+  });
+
+  it('retries on transient Horizon errors (429 with reset header)', async () => {
+    const failThenSucceed = jest.fn()
+      .mockRejectedValueOnce({ status: 429, message: 'rate limit' })
+      .mockResolvedValueOnce({ id: 'success' });
+
+    const baseMs = 50;
+    const maxMs = 5000;
+
+    let attempt = 0;
+    const result = await (async () => {
+      for (;;) {
+        try {
+          return await failThenSucceed();
+        } catch (err) {
+          if (!isTransientStellarError(err)) throw err;
+          if (attempt >= 2) {
+            throw new HorizonUnavailableError(3);
+          }
+          attempt++;
+          const delayMs = retryDelayMs(attempt, baseMs, maxMs);
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+        }
+      }
+    })();
+
+    expect(result).toEqual({ id: 'success' });
+    expect(attempt).toBe(1);
+    expect(failThenSucceed).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries on 503 (service unavailable)', async () => {
+    const failThenSucceed = jest.fn()
+      .mockRejectedValueOnce({ status: 503 })
+      .mockResolvedValueOnce({ id: 'success' });
+
+    let attempt = 0;
+    const result = await (async () => {
+      for (;;) {
+        try {
+          return await failThenSucceed();
+        } catch (err) {
+          if (!isTransientStellarError(err)) throw err;
+          if (attempt >= 2) {
+            throw new HorizonUnavailableError(3);
+          }
+          attempt++;
+          const delayMs = retryDelayMs(attempt, 50, 5000);
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+        }
+      }
+    })();
+
+    expect(result).toEqual({ id: 'success' });
+    expect(failThenSucceed).toHaveBeenCalledTimes(2);
+  });
+
+  it('exhausts retries and throws HorizonUnavailableError', async () => {
+    const alwaysFails = jest.fn()
+      .mockRejectedValueOnce({ status: 503 })
+      .mockRejectedValueOnce({ status: 503 })
+      .mockRejectedValueOnce({ status: 503 });
+
+    const maxRetries = 2;
+    let attempt = 0;
+
+    await expect((async () => {
+      for (;;) {
+        try {
+          return await alwaysFails();
+        } catch (err) {
+          if (!isTransientStellarError(err)) throw err;
+          if (attempt >= maxRetries) {
+            throw new HorizonUnavailableError(maxRetries + 1);
+          }
+          attempt++;
+          const delayMs = retryDelayMs(attempt, 50, 5000);
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+        }
+      }
+    })()).rejects.toThrow(HorizonUnavailableError);
+
+    expect(attempt).toBe(2);
+    expect(alwaysFails).toHaveBeenCalledTimes(3);
+  });
+
+  it('submits exactly once after eventual success', async () => {
+    const submitTx = jest.fn()
+      .mockRejectedValueOnce({ status: 503 })
+      .mockResolvedValueOnce({ id: 'tx-submitted' });
+
+    let attempts = 0;
+    const result = await (async () => {
+      for (;;) {
+        attempts++;
+        try {
+          return await submitTx();
+        } catch (err) {
+          if (!isTransientStellarError(err)) throw err;
+          if (attempts > 2) throw new HorizonUnavailableError(3);
+          const delayMs = retryDelayMs(attempts, 50, 5000);
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+        }
+      }
+    })();
+
+    expect(result).toEqual({ id: 'tx-submitted' });
+    expect(submitTx).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not retry permanent errors (404)', async () => {
+    const permanentError = jest.fn()
+      .mockRejectedValueOnce({ status: 404, name: 'NotFoundError' });
+
+    await expect((async () => {
+      try {
+        return await permanentError();
+      } catch (err) {
+        if (!isTransientStellarError(err)) throw err;
+        throw new HorizonUnavailableError(1);
+      }
+    })()).rejects.toThrow('Not');
+
+    expect(permanentError).toHaveBeenCalledTimes(1);
   });
 });

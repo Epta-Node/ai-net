@@ -1748,10 +1748,7 @@ fn authorized_task_outcome_updates_reputation_once_and_emits_event() {
         &-10_000i32,
         &Symbol::new(&env, "task_failure"),
     );
-    assert_eq!(
-        client.get_reputation(&agent_id).score,
-        rep.score - 10_000
-    );
+    assert_eq!(client.get_reputation(&agent_id).score, rep.score - 10_000);
     assert!(client
         .try_record_task_outcome(&reporter, &agent_id, &false, &-10_000i32, &task_id)
         .is_err());

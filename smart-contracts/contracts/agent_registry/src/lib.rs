@@ -287,6 +287,8 @@ pub enum DataKey {
     DisputeResolver,
     /// Trusted cross-contract callers allowlist (contract address -> true).
     TrustedCaller(Address),
+    /// Ledger sequence of an agent's most recent heartbeat (#1153).
+    Heartbeat(Symbol),
     /// Agent bond is reserved while its single active dispute is unresolved.
     DisputeBondLock(Symbol),
     MultisigConfig,
@@ -2059,6 +2061,45 @@ impl AgentRegistryContract {
         );
 
         Ok(())
+    }
+
+    // ── Agent liveness (#1153) ───────────────────────────────────────────────
+
+    /// Stamp the current ledger sequence as `agent_id`'s latest heartbeat.
+    /// Only the agent's owner may call this.
+    pub fn record_heartbeat(env: Env, agent_id: Symbol) -> Result<(), Error> {
+        require_not_paused(&env)?;
+        let record: AgentRecord = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Agent(agent_id.clone()))
+            .ok_or(Error::NotFound)?;
+        record.owner.require_auth();
+
+        let key = DataKey::Heartbeat(agent_id.clone());
+        let ledger = env.ledger().sequence();
+        env.storage().persistent().set(&key, &ledger);
+        extend_ttl_for_existing_key(&env, &key);
+
+        env.events().publish(
+            (symbol_short!("registry"), symbol_short!("heartbeat")),
+            (agent_id, ledger),
+        );
+        Ok(())
+    }
+
+    /// `true` when `agent_id` sent a heartbeat no more than `max_age_ledgers`
+    /// ledgers ago. An age equal to `max_age_ledgers` is still live; one more
+    /// ledger makes it stale. Agents that never sent a heartbeat are not live.
+    pub fn is_live(env: Env, agent_id: Symbol, max_age_ledgers: u32) -> bool {
+        match env
+            .storage()
+            .persistent()
+            .get::<_, u32>(&DataKey::Heartbeat(agent_id))
+        {
+            Some(last) => env.ledger().sequence().saturating_sub(last) <= max_age_ledgers,
+            None => false,
+        }
     }
 
     // ── Agent health ─────────────────────────────────────────────────────────
@@ -4095,3 +4136,5 @@ mod property_tests;
 mod test;
 #[cfg(test)]
 mod test_multisig;
+#[cfg(test)]
+mod test_heartbeat;

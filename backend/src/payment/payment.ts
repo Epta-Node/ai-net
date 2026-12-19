@@ -12,8 +12,8 @@ import type { PaymentDb, PaymentRecord } from "../db/index";
 import {
   PaymentAlreadyReleasedError,
   HorizonUnavailableError,
-  xlmToStroops,
-  stroopsToXlm,
+  toStroops,
+  toXLM,
 } from "./utils";
 import { tracingService } from "../services/tracing";
 import { currentTraceId, toW3cTraceId } from "../services/traceContext";
@@ -144,7 +144,7 @@ export class PaymentService {
     nodeId: string,
     coordinatorKeypair: Keypair,
     agentPublicKey: string,
-    amountXLM: number,
+    amountXLM: string,
     correlationId?: string
   ): Promise<string> {
     const traceId = correlationId ?? currentTraceId();
@@ -153,8 +153,8 @@ export class PaymentService {
       : null;
 
     try {
-      const amountStroops = xlmToStroops(amountXLM);
-      const amountStr = stroopsToXlm(amountStroops);
+      const amountStroops = toStroops(amountXLM);
+      const amountStr = toXLM(amountStroops);
 
       const account = await this.horizonBreaker.execute(() =>
         this.withRetry("loadAccount", () => this.server.loadAccount(coordinatorKeypair.publicKey()))

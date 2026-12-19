@@ -457,6 +457,24 @@ describe('TaskStreamHub (#655)', () => {
   });
 
   describe('graceful shutdown (#901)', () => {
+    it('stops new subscriptions and reports active streams before closing them', async () => {
+      const hub = makeHub(new ArrayStore(), new EmitterBus());
+      const activeDetach = hub.subscribe('task-live', { onShutdown: jest.fn() }, collector().deliver);
+      const lateShutdown = jest.fn();
+
+      expect(hub.activeSubscriberCount()).toBe(1);
+      expect(hub.activeTaskIds()).toEqual(['task-live']);
+      hub.stopAccepting();
+      hub.subscribe('task-late', { onShutdown: lateShutdown }, collector().deliver);
+
+      expect(hub.isShuttingDown).toBe(true);
+      expect(lateShutdown).toHaveBeenCalledTimes(1);
+      expect(hub.activeSubscriberCount()).toBe(1);
+      activeDetach();
+      await hub.shutdown(0);
+      expect(hub.activeSubscriberCount()).toBe(0);
+    });
+
     it('notifies SSE subscribers and waits for them to detach', async () => {
       const hub = makeHub(new ArrayStore(), new EmitterBus());
       const forceClose = jest.fn();

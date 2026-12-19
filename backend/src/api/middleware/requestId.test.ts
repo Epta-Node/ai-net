@@ -30,6 +30,10 @@ function buildApp(logLines: string[] = []) {
     ).info('middleware log line');
     res.json({ ok: true });
   });
+  app.get('/child-log', (req, res) => {
+    req.log?.info({ event: 'request-child-log' }, 'request child logger');
+    res.json({ ok: true });
+  });
   app.get('/boom', () => {
     throw new AppError('bad request', 400, 'BAD_REQUEST');
   });
@@ -51,6 +55,16 @@ describe('requestId middleware propagation (#903)', () => {
       .getTrace(res.body.traceId)
       ?.spans.find((s) => s.spanId === res.body.spanId);
     expect(span?.metadata?.requestId).toBe('req-903-context');
+    tracingService.clearTrace(res.body.traceId);
+  });
+
+  it('generates and returns a nanoid when X-Request-Id is absent', async () => {
+    const app = buildApp();
+    const res = await request(app).get('/context');
+
+    expect(res.status).toBe(200);
+    expect(res.headers['x-request-id']).toMatch(/^[A-Za-z0-9_-]{21}$/);
+    expect(res.body.requestId).toBe(res.headers['x-request-id']);
     tracingService.clearTrace(res.body.traceId);
   });
 
@@ -76,11 +90,25 @@ describe('requestId middleware propagation (#903)', () => {
     }
   });
 
+  it('binds the request ID into the request-scoped pino child logger', async () => {
+    const app = express();
+    app.use(requestId);
+    app.get('/child-log', (req, res) => {
+      req.log?.info({ event: 'request-child-log' }, 'request child logger');
+      res.json({ bindings: req.log?.bindings() });
+    });
+    const res = await request(app).get('/child-log').set('X-Request-Id', 'req-child-bound');
+
+    expect(res.body.bindings.requestId).toBe('req-child-bound');
+    expect(res.body.bindings.traceId).toBe(res.headers['x-trace-id']);
+  });
+
   it('includes the request ID inside error responses', async () => {
     const app = buildApp();
     const res = await request(app).get('/boom').set('X-Request-Id', 'req-903-error');
 
     expect(res.status).toBe(400);
+    expect(res.headers['x-request-id']).toBe('req-903-error');
     expect(res.body.error.requestId).toBe('req-903-error');
     expect(res.body.requestId).toBe('req-903-error');
     expect(res.body.error.correlationId).toBeDefined();

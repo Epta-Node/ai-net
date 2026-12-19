@@ -156,13 +156,8 @@ fn apply_final_ruling(
         // Slash 50% of the bond for verified disputes
         let slash_percentage = 50u32;
         let reason = String::from_str(env, "verified dispute upheld");
-        dispute.bond_slashed = slash_bond_internal(
-            env,
-            dispute,
-            slash_percentage,
-            &reason,
-        )?;
-        
+        dispute.bond_slashed = slash_bond_internal(env, dispute, slash_percentage, &reason)?;
+
         let reputation_key = DataKey::AgentReputation(dispute.agent_id.clone());
         let reputation: u32 = env.storage().persistent().get(&reputation_key).unwrap_or(0);
         env.storage()
@@ -231,9 +226,7 @@ fn slash_bond_internal(
     let bond_key = DataKey::AgentBond(dispute.agent_id.clone());
     let cached_bond: i128 = env.storage().persistent().get(&bond_key).unwrap_or(0);
     let remaining_bond = cached_bond.saturating_sub(amount_slashed);
-    env.storage()
-        .persistent()
-        .set(&bond_key, &remaining_bond);
+    env.storage().persistent().set(&bond_key, &remaining_bond);
 
     // Emit bond slashed event
     env.events().publish(
@@ -395,7 +388,11 @@ impl DisputeResolutionContract {
         }
 
         for (index, arbiter) in arbiters.iter().enumerate() {
-            if arbiters.iter().skip(index + 1).any(|other| other == arbiter) {
+            if arbiters
+                .iter()
+                .skip(index + 1)
+                .any(|other| other == arbiter)
+            {
                 return Err(Error::InvalidVoterPool);
             }
         }
@@ -711,9 +708,11 @@ impl DisputeResolutionContract {
         let mut filer_votes = 0u32;
         let mut agent_votes = 0u32;
         for arb in arbiter_pool.iter() {
-            if let Some(v) = env.storage().persistent().get::<_, Vote>(
-                &DataKey::ArbiterVote(dispute_id.clone(), arb)
-            ) {
+            if let Some(v) = env
+                .storage()
+                .persistent()
+                .get::<_, Vote>(&DataKey::ArbiterVote(dispute_id.clone(), arb))
+            {
                 match v.ruling {
                     VoteSide::SupportFiler => filer_votes += 1,
                     VoteSide::SupportAgent => agent_votes += 1,
@@ -835,11 +834,7 @@ impl DisputeResolutionContract {
     /// appealed. A dispute with no ruling yet (`Filed`, `EvidencePhase`,
     /// `Voting`) returns [`Error::NotResolved`]; a finalized dispute
     /// (`Resolved`) returns [`Error::DisputeAlreadyResolved`].
-    pub fn appeal_dispute(
-        env: Env,
-        dispute_id: Symbol,
-        appellant: Address,
-    ) -> Result<(), Error> {
+    pub fn appeal_dispute(env: Env, dispute_id: Symbol, appellant: Address) -> Result<(), Error> {
         require_not_paused(&env)?;
         appellant.require_auth();
         let mut dispute = load_dispute(&env, &dispute_id)?;
@@ -982,14 +977,14 @@ impl DisputeResolutionContract {
         }
 
         let mut dispute = load_dispute(&env, &dispute_id)?;
-        
+
         // Can only slash if dispute is resolved or in progress
         if dispute.status == DisputeStatus::Filed {
             return Err(Error::InvalidPhase);
         }
 
         let amount_slashed = slash_bond_internal(&env, &dispute, percentage, &reason)?;
-        
+
         // Update dispute record with cumulative slashed amount
         dispute.bond_slashed = dispute.bond_slashed.saturating_add(amount_slashed);
         save_dispute(&env, &dispute);

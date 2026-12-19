@@ -2,9 +2,7 @@
 //!
 //! Tests the new admin management system with majority voting for adding/removing admins.
 
-use agent_governance::{
-    AgentGovernanceContract, AgentGovernanceContractClient, Error,
-};
+use agent_governance::{AgentGovernanceContract, AgentGovernanceContractClient, Error};
 use soroban_sdk::{
     testutils::{Address as _, Ledger},
     Address, Env, Vec,

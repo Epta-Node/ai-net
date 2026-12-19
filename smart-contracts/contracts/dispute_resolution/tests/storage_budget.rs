@@ -128,15 +128,15 @@ fn submit_evidence_stays_within_storage_budget() {
 #[test]
 fn maximum_disputes_before_storage_limit() {
     let f = setup();
-    
+
     // Create multiple disputes to test storage scaling
     let mut disputes_created = 0;
     const MAX_TEST_DISPUTES: u32 = 100;
-    
+
     for i in 0..MAX_TEST_DISPUTES {
         let task_id = Symbol::new(&f.env, &format!("task_{}", i));
         f.client.set_task_escrow(&task_id, &1_000);
-        
+
         // Measure storage for each dispute
         let result = f.client.try_file_dispute(
             &task_id,
@@ -144,7 +144,7 @@ fn maximum_disputes_before_storage_limit() {
             &f.agent,
             &String::from_str(&f.env, "work not delivered"),
         );
-        
+
         if result.is_ok() {
             disputes_created += 1;
         } else {
@@ -152,15 +152,18 @@ fn maximum_disputes_before_storage_limit() {
             break;
         }
     }
-    
+
     // Should handle at least 50 disputes comfortably
     assert!(
         disputes_created >= 50,
         "Expected at least 50 disputes, got {}",
         disputes_created
     );
-    
-    std::println!("Successfully created {} disputes before hitting limits", disputes_created);
+
+    std::println!(
+        "Successfully created {} disputes before hitting limits",
+        disputes_created
+    );
 }
 
 /// Test maximum evidence size per dispute.
@@ -169,32 +172,34 @@ fn maximum_disputes_before_storage_limit() {
 #[test]
 fn maximum_evidence_size_per_dispute() {
     let f = setup();
-    
+
     f.client.file_dispute(
         &f.task_id,
         &f.filer,
         &f.agent,
         &String::from_str(&f.env, "work was not delivered"),
     );
-    
+
     let mut evidence_count = 0;
-    
+
     // Try to submit maximum evidence (20 per dispute)
     for i in 0..dispute_resolution::MAX_EVIDENCE_PER_DISPUTE {
         let mut hash_bytes = [0u8; 32];
         hash_bytes[0] = (i % 256) as u8;
         hash_bytes[1] = (i / 256) as u8;
         let evidence_hash = BytesN::from_array(&f.env, &hash_bytes);
-        
-        let result = f.client.try_submit_evidence(&f.task_id, &f.filer, &evidence_hash);
-        
+
+        let result = f
+            .client
+            .try_submit_evidence(&f.task_id, &f.filer, &evidence_hash);
+
         if result.is_ok() {
             evidence_count += 1;
         } else {
             break;
         }
     }
-    
+
     // Should reach the MAX_EVIDENCE_PER_DISPUTE limit
     assert_eq!(
         evidence_count,
@@ -202,12 +207,14 @@ fn maximum_evidence_size_per_dispute() {
         "Should allow exactly {} evidence submissions",
         dispute_resolution::MAX_EVIDENCE_PER_DISPUTE
     );
-    
+
     // Verify that additional evidence is rejected
     let overflow_hash = BytesN::from_array(&f.env, &[99; 32]);
-    let result = f.client.try_submit_evidence(&f.task_id, &f.filer, &overflow_hash);
+    let result = f
+        .client
+        .try_submit_evidence(&f.task_id, &f.filer, &overflow_hash);
     assert!(result.is_err(), "Should reject evidence beyond limit");
-    
+
     std::println!("Successfully submitted {} evidence items", evidence_count);
 }
 
@@ -216,26 +223,26 @@ fn maximum_evidence_size_per_dispute() {
 #[test]
 fn storage_with_concurrent_disputes() {
     let f = setup();
-    
+
     const CONCURRENT_DISPUTES: u32 = 10;
     const EVIDENCE_PER_DISPUTE: u32 = 5;
-    
+
     // Create multiple concurrent disputes
     let mut task_ids = Vec::new();
     for i in 0..CONCURRENT_DISPUTES {
         let task_id = Symbol::new(&f.env, &format!("concurrent_task_{}", i));
         f.client.set_task_escrow(&task_id, &1_000);
-        
+
         f.client.file_dispute(
             &task_id,
             &f.filer,
             &f.agent,
             &String::from_str(&f.env, &format!("dispute {}", i)),
         );
-        
+
         task_ids.push(task_id);
     }
-    
+
     // Add evidence to each dispute
     for (idx, task_id) in task_ids.iter().enumerate() {
         for j in 0..EVIDENCE_PER_DISPUTE {
@@ -243,26 +250,27 @@ fn storage_with_concurrent_disputes() {
             hash_bytes[0] = (idx % 256) as u8;
             hash_bytes[1] = (j % 256) as u8;
             let evidence_hash = BytesN::from_array(&f.env, &hash_bytes);
-            
+
             f.client.submit_evidence(task_id, &f.filer, &evidence_hash);
         }
     }
-    
+
     // Verify all disputes are accessible
     for task_id in task_ids.iter() {
         let dispute = f.client.get_dispute(task_id.clone());
         assert!(dispute.is_some(), "Dispute should be retrievable");
-        
+
         let evidence_count = f.client.get_evidence_count(task_id.clone());
         assert_eq!(
             evidence_count, EVIDENCE_PER_DISPUTE,
             "Evidence count should match submissions"
         );
     }
-    
+
     std::println!(
         "Successfully managed {} concurrent disputes with {} evidence each",
-        CONCURRENT_DISPUTES, EVIDENCE_PER_DISPUTE
+        CONCURRENT_DISPUTES,
+        EVIDENCE_PER_DISPUTE
     );
 }
 
@@ -271,27 +279,27 @@ fn storage_with_concurrent_disputes() {
 #[test]
 fn vote_storage_stays_within_budget() {
     let f = setup();
-    
+
     f.client.file_dispute(
         &f.task_id,
         &f.filer,
         &f.agent,
         &String::from_str(&f.env, "work was not delivered"),
     );
-    
+
     // Advance to voting phase
     f.env.ledger().with_mut(|ledger| {
         ledger.timestamp += dispute_resolution::EVIDENCE_PHASE;
     });
-    
+
     let voter = Address::generate(&f.env);
     f.client.set_reputation(&voter, &5);
-    
+
     // Add voter to the voter pool
     let voters = soroban_sdk::vec![&f.env, voter.clone()];
     // Note: This would require re-initialization in real scenario
     // For this test, we're measuring vote storage only
-    
+
     assert_storage_within(
         &f.env,
         &f.client.address,
@@ -312,7 +320,7 @@ fn vote_storage_stays_within_budget() {
 #[test]
 fn arbiter_vote_storage_budget() {
     let f = setup();
-    
+
     // Set up arbiter pool
     let arbiters = [
         Address::generate(&f.env),
@@ -326,19 +334,19 @@ fn arbiter_vote_storage_budget() {
         arbiters[2].clone(),
     ];
     f.client.set_arbiter_pool(&arbiter_vec);
-    
+
     f.client.file_dispute(
         &f.task_id,
         &f.filer,
         &f.agent,
         &String::from_str(&f.env, "work was not delivered"),
     );
-    
+
     // Advance to voting phase
     f.env.ledger().with_mut(|ledger| {
         ledger.timestamp += dispute_resolution::EVIDENCE_PHASE;
     });
-    
+
     assert_storage_within(
         &f.env,
         &f.client.address,
@@ -355,32 +363,32 @@ fn arbiter_vote_storage_budget() {
 }
 
 /// Document findings: storage characteristics of the dispute resolution system.
-/// 
+///
 /// ## Storage Budget Summary
-/// 
+///
 /// 1. **Dispute Filing**: ~3 entries, ~1,200 bytes per dispute
 ///    - Includes dispute record, voter snapshot, task index
-/// 
+///
 /// 2. **Evidence Submission**: ~1 entry, ~300 bytes per evidence
 ///    - Maximum 20 evidence items per dispute
 ///    - Total: ~6,000 bytes per fully-loaded dispute
-/// 
+///
 /// 3. **Vote Recording**: ~1 entry, ~350 bytes per vote
 ///    - Bounded by MAX_VOTERS (50) + arbiter pool (3)
 ///    - Maximum ~18,500 bytes for all votes
-/// 
-/// 4. **Concurrent Disputes**: 
+///
+/// 4. **Concurrent Disputes**:
 ///    - Tested successfully with 10+ concurrent disputes
 ///    - Each with 5 evidence items
 ///    - Total storage scales linearly
-/// 
+///
 /// 5. **Maximum Capacity**:
 ///    - Can handle 50+ disputes comfortably
 ///    - Each dispute: ~25,000 bytes maximum (worst case)
 ///    - Total addressable: 1.25 MB for 50 disputes
-/// 
+///
 /// ## Recommendations
-/// 
+///
 /// - Archive resolved disputes after 90 days to free storage
 /// - Implement pagination for large dispute lists
 /// - Consider off-chain storage for large evidence files
@@ -396,7 +404,7 @@ fn storage_budget_documentation() {
     std::println!("  - Maximum disputes: 50+ concurrent");
     std::println!("  - Maximum evidence per dispute: 20 items");
     std::println!("\n========================================================\n");
-    
+
     // This test always passes - it's for documentation
     assert!(true);
 }

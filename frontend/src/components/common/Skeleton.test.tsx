@@ -6,6 +6,9 @@ import {
   SkeletonCard,
   SkeletonTable,
   SkeletonAvatar,
+  SkeletonKpiCard,
+  SkeletonRow,
+  SkeletonChart,
 } from './Skeleton'
 
 describe('Skeleton', () => {
@@ -69,5 +72,35 @@ describe('SkeletonCard', () => {
     )
 
     expect(screen.getByTestId('card')).toContainElement(screen.getByTestId('child'))
+  })
+})
+
+describe('SkeletonKpiCard', () => {
+  it('renders a KPI card skeleton with label, value, and chart', () => {
+    render(<SkeletonKpiCard data-testid="kpi-card" />)
+
+    const skeletons = screen.getAllByTestId('skeleton')
+    expect(skeletons.length).toBeGreaterThanOrEqual(3)
+  })
+})
+
+describe('SkeletonRow', () => {
+  it('renders the requested number of columns', () => {
+    render(<SkeletonRow columns={5} />)
+    expect(screen.getAllByTestId('skeleton')).toHaveLength(5)
+  })
+
+  it('renders 4 columns by default', () => {
+    render(<SkeletonRow />)
+    expect(screen.getAllByTestId('skeleton')).toHaveLength(4)
+  })
+})
+
+describe('SkeletonChart', () => {
+  it('renders a chart skeleton with header and nodes', () => {
+    render(<SkeletonChart data-testid="chart" />)
+
+    const skeletons = screen.getAllByTestId('skeleton')
+    expect(skeletons.length).toBeGreaterThanOrEqual(4)
   })
 })

@@ -1,6 +1,7 @@
 import { getErrorMessage } from '../../utils/apiErrors';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { formatTime } from '../../utils/format';
 import type { TFunction } from 'i18next';
 import { Activity, AlertTriangle, RefreshCw } from 'lucide-react';
 import { getQuarantinedAgents, getWatchdogAlerts } from '../../services/api';
@@ -30,7 +31,7 @@ function formatSilentFor(ms: number | null, t: TFunction): string {
  * is no user action that should be required to notice a dead agent.
  */
 export const AgentWatchdogPanel: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [alerts, setAlerts] = useState<AgentWatchdogAlert[]>([]);
   const [quarantined, setQuarantined] = useState<QuarantinedAgent[]>([]);
   const [loading, setLoading] = useState(true);
@@ -132,7 +133,11 @@ export const AgentWatchdogPanel: React.FC = () => {
                 </span>
               </span>
               <span className={styles.alertTime}>
-                {new Date(alert.detectedAt).toLocaleTimeString()}
+                {formatTime(new Date(alert.detectedAt), i18n.language, {
+                  hour: 'numeric',
+                  minute: 'numeric',
+                  second: 'numeric',
+                })}
               </span>
             </li>
           ))}
