@@ -361,6 +361,19 @@ const envSchema = z.object({
   /** Maximum cached quality scores before LRU eviction. Default: 500 (#812) */
   QUALITY_SCORER_CACHE_MAX_ENTRIES: z.coerce.number().int().positive().default(500),
 
+  // ── DAG limits and decomposition guards ──────────────────────────────────────
+  /** Maximum nodes allowed in a decomposed DAG. Default: 10 */
+  DAG_MAX_NODES: z.coerce.number().int().positive().default(10),
+  /** Maximum edges allowed in a decomposed DAG. Default: 12 */
+  DAG_MAX_EDGES: z.coerce.number().int().positive().default(12),
+  /** Maximum depth allowed in a decomposed DAG. Default: 4 */
+  DAG_MAX_DEPTH: z.coerce.number().int().positive().default(4),
+  /** When true, oversized DAGs are trimmed to fit; when false, rejected. Default: false (reject) */
+  DAG_TRIM_MODE: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .default('false'),
+
   // ── Admin Control Configuration ─────────────────────────────────────────────
   /** Enable read-only mode for the API. Default: false */
   AI_NET_READ_ONLY: z

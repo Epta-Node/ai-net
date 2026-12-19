@@ -14,7 +14,9 @@ import { currentTraceId } from "../../../services/traceContext";
 import { assertDailyTaskQuota } from "../../../services/quota/dailyQuota";
 import { walletQuotaCheck } from "../../middleware/quotaCheck";
 import { getWalletQuotaStatus } from "../../../services/quota/walletQuota";
-import { NotFoundError, ForbiddenError, ConflictError, ValidationError, UnauthorizedError } from "../../../errors";
+import { NotFoundError, ForbiddenError, ConflictError, ValidationError, UnauthorizedError, AppError } from "../../../errors";
+import { CycleDetectedError } from "../../../coordinator/topoSort";
+import { DAGTooLargeError } from "../../../coordinator/dagValidator";
 import { taskStreamUrl } from "../stream";
 
 import { getGlobalJobQueue, type JobQueue, type JobPriority } from "../../../queue";
@@ -95,7 +97,28 @@ export function createV2TasksRouter(
     });
 
     const taskId = `task_${nanoid(12)}`;
-    const dag = decompose(taskId, prompt);
+    let dag;
+    try {
+      dag = decompose(taskId, prompt);
+    } catch (err) {
+      if (err instanceof CycleDetectedError) {
+        throw new AppError(
+          `DAG decomposition contains cycle: ${err.nodeIds.join(", ")}`,
+          422,
+          "DAG_INVALID",
+          { cycleNodes: err.nodeIds }
+        );
+      }
+      if (err instanceof DAGTooLargeError) {
+        throw new AppError(
+          `DAG exceeds ${err.reason} limit: ${err.value} > ${err.limit}`,
+          422,
+          "DAG_TOO_LARGE",
+          { reason: err.reason, value: err.value, limit: err.limit }
+        );
+      }
+      throw err;
+    }
     const now = new Date().toISOString();
     const traceId = currentTraceId();
     const task: Task = {
