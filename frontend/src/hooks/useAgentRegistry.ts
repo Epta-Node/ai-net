@@ -1,3 +1,4 @@
+import { getErrorMessage } from '../utils/apiErrors';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePolling } from './usePolling'
 import { getAgentsPage, type AgentPage } from '../services/api'
@@ -82,7 +83,7 @@ export function useAgentRegistry(options: UseAgentRegistryOptions = {}): AgentRe
       setError(null)
     } catch (err) {
       if (!mountedRef.current) return
-      setError(err instanceof Error ? err.message : 'Failed to load agents')
+      setError(getErrorMessage(err, 'Failed to load agents'))
     } finally {
       if (mountedRef.current) {
         setLoading(false)

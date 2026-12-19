@@ -10,16 +10,50 @@ import { readWalletSession } from './walletSession';
 import { getTraceparent } from './tracing';
 import { isCacheablePath, readCache, writeCache, markServedFromCache } from './offlineCache';
 
-export class ApiError extends Error {
-  statusCode: number;
-  path: string;
+import { ApiError, ApiTimeoutError } from './apiErrors';
+import { formatApiErrorMessage } from '../utils/apiErrors';
 
-  constructor(statusCode: number, message: string, path: string) {
-    super(message);
-    this.name = 'ApiError';
-    this.statusCode = statusCode;
-    this.path = path;
-  }
+export { ApiError, ApiTimeoutError };
+
+/** Per-attempt timeout applied when a call does not set `timeoutMs`. */
+export const DEFAULT_TIMEOUT_MS = 30_000;
+
+/** Longest `Retry-After` we will sleep for, so a hostile header cannot stall the UI. */
+const MAX_RETRY_AFTER_MS = 30_000;
+
+/** `RequestInit` plus the client's own per-call options. */
+export type RequestOptions = RequestInit & {
+  /** Abort and reject with `ApiTimeoutError` if an attempt takes longer than this. */
+  timeoutMs?: number;
+};
+
+/** Parses `Retry-After` (delta-seconds or HTTP date) into milliseconds, or null. */
+function parseRetryAfter(value: string | null | undefined): number | null {
+  if (!value) return null;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds)) return Math.min(Math.max(seconds * 1000, 0), MAX_RETRY_AFTER_MS);
+  const date = Date.parse(value);
+  if (Number.isNaN(date)) return null;
+  return Math.min(Math.max(date - Date.now(), 0), MAX_RETRY_AFTER_MS);
+}
+
+function createTimeoutSignal(ms: number): AbortSignal {
+  if (typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms);
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), ms);
+  return controller.signal;
+}
+
+/** Aborts when either the caller's signal or the timeout fires. */
+function combineSignals(caller: AbortSignal | null | undefined, timeout: AbortSignal): AbortSignal {
+  if (!caller) return timeout;
+  if (typeof AbortSignal.any === 'function') return AbortSignal.any([caller, timeout]);
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (caller.aborted || timeout.aborted) abort();
+  caller.addEventListener('abort', abort, { once: true });
+  timeout.addEventListener('abort', abort, { once: true });
+  return controller.signal;
 }
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
@@ -36,7 +70,9 @@ const getAuthHeader = (): Record<string, string> => {
   return pubKey ? { 'Authorization': `Bearer ${pubKey}` } : {};
 };
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function request<T>(path: string, options?: RequestOptions): Promise<T> {
+  const { timeoutMs = DEFAULT_TIMEOUT_MS, ...init } = options ?? {};
+  let timeoutSignal: AbortSignal | undefined;
   const baseDelay = 1000;
   const maxRetries = 3;
   let retryCount = 0;
@@ -52,10 +88,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
         ...getAuthHeader(),
         ...(init?.headers || {}),
       };
-      const response = await fetch(fullUrl, { ...init, headers });
+      // A fresh timeout per attempt: the budget is for one request, not the
+      // whole retry sequence.
+      timeoutSignal = createTimeoutSignal(timeoutMs);
+      const signal = combineSignals(init.signal, timeoutSignal);
+      const response = await fetch(fullUrl, { ...init, headers, signal });
 
       if (response.status === 503 && retryCount < maxRetries) {
-        const waitTime = baseDelay * Math.pow(2, retryCount);
+        const retryAfter = parseRetryAfter(response.headers?.get?.('retry-after'));
+        const waitTime = retryAfter ?? baseDelay * Math.pow(2, retryCount);
         retryCount++;
         notifyToast('Service is temporarily unavailable. Retrying...', 'warning', 4000);
         await new Promise(resolve => setTimeout(resolve, waitTime));
@@ -81,9 +122,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
       if (!response.ok) {
         let message = `HTTP error! status: ${response.status}`;
+        let code: string | undefined;
         try {
           const errorData = await response.json();
           message = errorData.error?.message || errorData.message || errorData.error || message;
+          const rawCode = errorData.error?.code ?? errorData.code;
+          if (typeof rawCode === 'string') code = rawCode;
         } catch {
           try {
             const errorText = await response.text();
@@ -92,7 +136,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
             // Body already consumed or unreadable — keep the default message.
           }
         }
-        throw new ApiError(response.status, message, path);
+        throw new ApiError(response.status, message, path, code);
       }
 
       if (response.status === 204) {
@@ -124,6 +168,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   } catch (err) {
     // Every request settles the progress counter exactly once, including body errors.
     progressError();
+    // Our timeout fired (not the caller's own signal): surface a typed error.
+    if (!(err instanceof ApiError) && timeoutSignal?.aborted && !init.signal?.aborted) {
+      const timeoutError = new ApiTimeoutError(path, timeoutMs);
+      notifyToast(formatApiErrorMessage(timeoutError), 'error', 6000);
+      throw timeoutError;
+    }
     throw err;
   }
 }
@@ -172,14 +222,14 @@ export const apiClient = {
       ? getWithOfflineCache<T>(path, init)
       : request<T>(path, { ...init, method: 'GET' }),
     
-  post: <T>(path: string, body?: unknown, init?: Omit<RequestInit, 'method' | 'body'>) =>
+  post: <T>(path: string, body?: unknown, init?: Omit<RequestOptions, 'method' | 'body'>) =>
     request<T>(path, {
       ...init,
       method: 'POST',
       body: body !== undefined ? JSON.stringify(body) : undefined,
     }),
     
-  delete: <T>(path: string, init?: Omit<RequestInit, 'method'>) =>
+  delete: <T>(path: string, init?: Omit<RequestOptions, 'method'>) =>
     request<T>(path, { ...init, method: 'DELETE' }),
 };
 

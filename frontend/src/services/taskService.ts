@@ -16,7 +16,7 @@ export async function createTask(
     return await apiClient.post<TaskSubmitResponse>('/api/tasks', payload);
   } catch (error: unknown) {
     if (error instanceof ApiError) {
-      throw new Error(`Task submission failed: ${error.message}`);
+      throw new ApiError(error.statusCode, `Task submission failed: ${error.message}`, error.path, error.code);
     }
     throw error;
   }

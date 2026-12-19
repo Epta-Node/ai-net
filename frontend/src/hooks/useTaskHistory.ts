@@ -1,3 +1,4 @@
+import { getErrorMessage } from '../utils/apiErrors';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import type { CursorPageEnvelope, TaskResponse, NodeStatus } from '../types/api';
 import { ApiError, apiClient } from '../services/api';
@@ -341,7 +342,7 @@ export function useTaskHistory(
       setNextCursor(newCursor);
       setHasNextPage(morePages);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load task history');
+      setError(getErrorMessage(err, 'Failed to load task history'));
     } finally {
       setLoading(false);
       setIsFetchingNextPage(false);
