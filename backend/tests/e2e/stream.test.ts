@@ -239,6 +239,54 @@ describe('WebSocket task stream', () => {
     }
   }, 20_000);
 
+  it('maintains monotonic sequence across reconnect with forced disconnect mid-run', async () => {
+    const taskId = await createTaskFor(OWNER);
+
+    // Connect and start receiving events, but disconnect mid-run before completion
+    const first = connect(taskId, OWNER);
+
+    // Wait for some events to arrive (at least node_started and node_completed)
+    await new Promise<void>(resolve => {
+      const checkComplete = () => {
+        if (first.events.some(e => e.type === 'node_completed')) {
+          resolve();
+        } else {
+          setTimeout(checkComplete, 50);
+        }
+      };
+      setTimeout(checkComplete, 100);
+    });
+
+    // Force a disconnect mid-run by collecting the last seen event's seq
+    const lastSeenSeq = first.events.length > 0
+      ? (first.events[first.events.length - 1]!.seq as number)
+      : -1;
+    first.ws.close();
+
+    // Reconnect and collect the remaining events
+    const second = connect(taskId, OWNER, { lastEventId: lastSeenSeq });
+    const remaining = await second.untilCompleted;
+    second.ws.close();
+
+    // Reconstruct the full sequence: replayed + live
+    const all = [...first.events, ...remaining];
+
+    // Assert monotonic sequence across the replay/live boundary
+    const seqs = all.map(e => e.seq as number);
+    expect(seqs[0]).toBe(0);
+    for (let i = 1; i < seqs.length; i++) {
+      expect(seqs[i]!).toBeGreaterThan(seqs[i - 1]!);
+      expect(seqs[i]!).toBe(seqs[i - 1]! + 1);
+    }
+
+    // Verify no duplicate event IDs
+    assertNoDuplicateNodeEvents(all);
+
+    // Verify payment events are included and ordered correctly
+    expect(all.some(e => e.type === 'payment_released')).toBe(true);
+    expect(all[all.length - 1]!.type).toBe('task_completed');
+  }, 25_000);
+
   it('replays only events after ?lastEventId on reconnect (cursor-based replay)', async () => {
     const taskId = await createTaskFor(OWNER);
     // Drive the task to completion and capture the full, seq-stamped history.
