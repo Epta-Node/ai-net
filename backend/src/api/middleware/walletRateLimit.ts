@@ -16,6 +16,7 @@ import Database from "better-sqlite3";
 import type { Request, Response, NextFunction } from "express";
 import path from "path";
 import { createLogger } from "../../utils/logger";
+import { tooManyRequests } from "./tooManyRequests";
 
 const logger = createLogger({ component: "wallet-rate-limiter" });
 
@@ -199,16 +200,13 @@ export function createWalletRateLimitMiddleware(
     const breach = checkAndRecord(resolvedDb, wallet, eventType, now());
 
     if (breach) {
-      res.setHeader("Retry-After", String(breach.retryAfter));
-      res.setHeader("X-RateLimit-Reset", String(breach.resetTimestamp));
-      res.status(429).json({
-        error: {
-          message:
-            eventType === "task"
-              ? "Task submission rate limit exceeded"
-              : "API request rate limit exceeded",
-          code: "WALLET_RATE_LIMITED",
-        },
+      tooManyRequests(res, breach.retryAfter, {
+        code: "WALLET_RATE_LIMITED",
+        message:
+          eventType === "task"
+            ? "Task submission rate limit exceeded"
+            : "API request rate limit exceeded",
+        resetAtSeconds: breach.resetTimestamp,
       });
       return;
     }

@@ -193,7 +193,7 @@ describe("GET /api/tasks/:id/events/stream", () => {
     await connect();
     const third = await connect();
     await third.closed;
-    expect(third.status).toBe(503);
+    expect(third.status).toBe(429);
     expect(third.headers["retry-after"]).toBe("5");
 
     first.destroy();

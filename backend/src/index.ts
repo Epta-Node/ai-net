@@ -13,6 +13,7 @@ import { createApp } from "./api/app";
 import { initializeAgents, globalAgentRegistry } from "./agents";
 import { startAgentSync, stopAgentSync } from "./registry/sync";
 import { loadConfig } from "./config";
+import { validateEnv, formatEnvReport } from "./config/validateEnv";
 import { AgentCleanupService } from "./services/agentCleanup";
 import { createAgentDb, getAgentDb, closeAgentDb } from "./db/agents";
 import { closeDb } from "./db/index";
@@ -37,6 +38,13 @@ async function main() {
 
   try {
     // ── Validate env config at startup ──────────────────────────────────────────
+    // Report *all* missing/misconfigured variables in one readable table before
+    // loadConfig() (which still throws on the first issue) is ever reached.
+    const envReport = validateEnv(process.env);
+    if (!envReport.ok) {
+      process.stderr.write(formatEnvReport(envReport));
+      process.exit(1);
+    }
     const config = loadConfig();
     logger.info({ config: redactedConfigSnapshot(config) }, "starting server");
 
