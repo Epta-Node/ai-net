@@ -22,7 +22,19 @@ export const walletTransferSchema = z.object({
     }
     return value;
   }, z.number().positive("Amount must be a positive number")),
-  memo: z.string().max(28, "Memo must be 28 characters or less").optional(),
+  memoType: z.enum(["text", "id"]).default("text"),
+  memo: z.string().optional(),
+}).superRefine(({ memoType, memo }, context) => {
+  if (!memo) return;
+  if (memoType === "id" && !/^\d+$/.test(memo)) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["memo"], message: "Memo ID must contain only digits" });
+  }
+  if (memoType === "id" && memo.length > 19) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["memo"], message: "Memo ID is too large" });
+  }
+  if (memoType === "text" && new TextEncoder().encode(memo).length > 28) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["memo"], message: "Memo must be 28 bytes or less" });
+  }
 });
 
 export function walletTransferSchemaWithBalance(

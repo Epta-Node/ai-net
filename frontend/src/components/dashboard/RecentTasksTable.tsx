@@ -14,10 +14,11 @@ import { EmptyState } from '../common/EmptyState';
 interface Props {
   walletAddress: string;
   loading: boolean;
+  tasks?: TaskResponse[];
 }
 
-export const RecentTasksTable: React.FC<Props> = ({ walletAddress, loading }) => {
-  const [tasks] = React.useState<TaskResponse[]>([]);
+export const RecentTasksTable: React.FC<Props> = ({ walletAddress, loading, tasks: providedTasks }) => {
+  const [tasks] = React.useState<TaskResponse[]>(providedTasks ?? []);
   const { t, i18n } = useTranslation();
 
   if (loading) {
@@ -51,7 +52,7 @@ export const RecentTasksTable: React.FC<Props> = ({ walletAddress, loading }) =>
     { key: 'id', header: t('dashboard.recentTasks.taskId'), render: (task) => <span>{(task.id || task.taskId).slice(0, 8)}…</span> },
     { key: 'status', header: t('common.status'), render: (task) => <StatusChip status={task.status} /> },
     { key: 'createdAt', header: t('dashboard.recentTasks.created'), render: (task) => <span>{formatDateTime(task.createdAt, i18n.language)}</span> },
-    { key: 'action', header: t('dashboard.recentTasks.action'), render: (task) => <a href={`/tasks/${task.id || task.taskId}`} className={styles.viewLink}>{t('dashboard.recentTasks.view')}</a> },
+    { key: 'action', header: t('dashboard.recentTasks.action'), render: (task) => <a href={`/tasks/${task.id || task.taskId}`} className={styles.viewLink} onClick={(event) => event.stopPropagation()}>{t('dashboard.recentTasks.view')}</a> },
   ];
 
   return (
@@ -62,6 +63,7 @@ export const RecentTasksTable: React.FC<Props> = ({ walletAddress, loading }) =>
       maxHeight={420}
       stickyHeader
       rowClassName={() => styles.row}
+      onRowClick={(task) => { window.location.href = `/tasks/${task.id || task.taskId}`; }}
       emptyState={renderEmptyState()}
     />
   );
