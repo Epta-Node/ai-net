@@ -75,7 +75,7 @@ vi.mock('@stellar/stellar-sdk', () => ({
   Asset: { native: vi.fn(() => ({})) },
   BASE_FEE: '100',
   Networks: { TESTNET: 'testnet' },
-  Memo: { text: vi.fn(() => ({})) },
+  Memo: { text: vi.fn(() => ({})), id: vi.fn(() => ({})) },
   Horizon: {
     Server: vi.fn(() => ({
       loadAccount: vi.fn(() => Promise.resolve({})),
