@@ -17,6 +17,7 @@ export type AgentSortOption = 'relevance' | 'price_asc' | 'price_desc' | 'reputa
 
 export interface AgentRegistryOptions {
   refreshInterval?: number
+  cursor?: string
   query?: string
   capabilities?: string[]
   sortBy?: AgentSortOption
@@ -33,6 +34,7 @@ export interface AgentRegistryResult {
   refetch: () => void
   nextPage: () => void
   firstPage: () => void
+  nextCursor: string | null
   hasNextPage: boolean
   isFirstPage: boolean
   fetching: boolean
@@ -48,6 +50,7 @@ export type UseAgentRegistryResult = AgentRegistryResult
 export function useAgentRegistry(options: UseAgentRegistryOptions = {}): AgentRegistryResult {
   const {
     refreshInterval = REFRESH_INTERVAL,
+    cursor,
     query = '',
     capabilities: selectedCapabilities = [],
     sortBy = 'relevance',
@@ -60,7 +63,8 @@ export function useAgentRegistry(options: UseAgentRegistryOptions = {}): AgentRe
   const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [isFirstPage, setIsFirstPage] = useState(true)
   const [fetching, setFetching] = useState(false)
-  const currentCursor = useRef<string | undefined>(undefined)
+  const currentCursor = useRef<string | undefined>(cursor)
+  const lastRouteCursor = useRef<string | null | undefined>(undefined)
   const isFirstLoad = useRef(true)
   const fetchingRef = useRef(false)
   const mountedRef = useRef(true)
@@ -94,9 +98,18 @@ export function useAgentRegistry(options: UseAgentRegistryOptions = {}): AgentRe
     }
   }, [])
 
+  // URL cursor changes, including browser back/forward, request that page.
+  useEffect(() => {
+    const requested = cursor ?? null
+    if (fetching || lastRouteCursor.current === requested) return
+    lastRouteCursor.current = requested
+    void fetchAgents(requested)
+  }, [cursor, fetching, fetchAgents])
+
   // Stale-while-revalidate for the first page (#1023): show the cached
   // registry immediately, and adopt the copy the reconnect sync refreshes.
   useEffect(() => {
+    if (cursor) return
     let cancelled = false
     void readCache<{ data: AgentPage }>(AGENTS_FIRST_PAGE_CACHE_KEY).then((hit) => {
       if (cancelled || !hit || !isFirstLoad.current) return
@@ -117,7 +130,7 @@ export function useAgentRegistry(options: UseAgentRegistryOptions = {}): AgentRe
       cancelled = true
       window.removeEventListener(CACHE_EVENT, onCache)
     }
-  }, [])
+  }, [cursor])
 
   useEffect(() => {
     mountedRef.current = true
@@ -229,6 +242,7 @@ export function useAgentRegistry(options: UseAgentRegistryOptions = {}): AgentRe
     fetching,
     isFirstPage,
     hasNextPage: nextCursor !== null,
+    nextCursor,
     nextPage: () => { if (nextCursor) void fetchAgents(nextCursor) },
     firstPage: () => { void fetchAgents(null) },
   }

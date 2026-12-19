@@ -13,7 +13,7 @@ import { SkeletonTable } from '../common/Skeleton'
 import EmptyState from '../common/EmptyState'
 
 const STELLAR_EXPLORER = 'https://stellar.expert/explorer/testnet'
-const PAGE_SIZE_OPTIONS = [10, 25, 50, 100] as const
+const PAGE_SIZE_OPTIONS = [10, 25, 50, 100, 500] as const
 
 interface TransactionTableProps {
   transactions: TransactionEvent[]
@@ -270,6 +270,8 @@ export function TransactionTable({ transactions, loading, publicKey }: Transacti
           getRowKey={(tx) => tx.txHash}
           maxHeight={520}
           stickyHeader
+          virtualization={pageItems.length > 25}
+          rowHeight={48}
           emptyState={<div className={styles.emptyState}><Clock size={32} className={styles.emptyIcon} /><p>{t('wallet.tx.noMatches')}</p></div>}
         />
       )}

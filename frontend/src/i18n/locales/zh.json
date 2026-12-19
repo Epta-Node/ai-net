@@ -54,6 +54,8 @@
   "wallet.publicKey": "公钥",
   "wallet.reconnect": "重新连接",
   "wallet.availableBalance": "可用余额",
+  "wallet.updatedSecondsAgo": "{{seconds}} 秒前更新",
+  "wallet.refreshing": "正在更新余额",
   "wallet.copyAddress": "复制地址",
   "wallet.copied": "已复制！",
   "wallet.connectedVia": "通过 {{method}} 连接",

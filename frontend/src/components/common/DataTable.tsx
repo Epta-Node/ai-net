@@ -110,7 +110,7 @@ export function DataTable<T>({
 
   const itemCount = sortedRows.length;
   const overscan = 6;
-  const startIndex = virtualization ? Math.max(0, Math.floor(scrollTop / rowHeight) - overscan) : 0;
+  const startIndex = virtualization ? Math.min(Math.max(0, itemCount - 1), Math.max(0, Math.floor(scrollTop / rowHeight) - overscan)) : 0;
   const endIndex = virtualization
     ? Math.min(itemCount, Math.ceil((scrollTop + maxHeight) / rowHeight) + overscan)
     : itemCount;
@@ -194,6 +194,7 @@ export function DataTable<T>({
     <div className={`${styles.wrapper} ${className ?? ''}`} style={{ maxHeight }}>
       <div
         ref={scrollRef}
+        data-testid="data-table-viewport"
         className={styles.viewport}
         style={virtualization ? { maxHeight, overflowY: 'auto' } : undefined}
         onScroll={virtualization ? (event) => setScrollTop(event.currentTarget.scrollTop) : undefined}
@@ -243,6 +244,9 @@ export function DataTable<T>({
             </tr>
           </thead>
           <tbody>
+            {virtualization && startIndex > 0 && (
+              <tr aria-hidden="true"><td colSpan={columns.length + (onRowSelect ? 1 : 0)} style={{ height: startIndex * rowHeight, padding: 0, border: 0 }} /></tr>
+            )}
             {visibleRows.map((row, rowIndex) => {
               const rowKey = getRowKey(row);
               const isSelected = selectedRowKeys.includes(rowKey);
@@ -255,6 +259,7 @@ export function DataTable<T>({
                   ref={(element) => { rowRefs.current[rowIndex] = element; }}
                   data-testid={getRowTestId ? getRowTestId(row) : `agent-row-${String(rowKey)}`}
                   className={classes.join(' ')}
+                  style={virtualization ? { height: rowHeight } : undefined}
                   onClick={() => onRowClick?.(row)}
                   onFocus={() => {
                     setActiveRowIndex(rowIndex);
@@ -287,6 +292,7 @@ export function DataTable<T>({
                     <td
                       key={`${String(rowKey)}-${column.key}`}
                       className={column.className}
+                      style={virtualization ? { height: rowHeight, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } : undefined}
                       title={typeof getCellValue(row, column.key) === 'string' ? String(getCellValue(row, column.key)) : undefined}
                     >
                       {column.render ? column.render(row) : getCellValue(row, column.key) ?? '—'}
@@ -295,6 +301,9 @@ export function DataTable<T>({
                 </tr>
               );
             })}
+            {virtualization && endIndex < itemCount && (
+              <tr aria-hidden="true"><td colSpan={columns.length + (onRowSelect ? 1 : 0)} style={{ height: (itemCount - endIndex) * rowHeight, padding: 0, border: 0 }} /></tr>
+            )}
           </tbody>
         </table>
       </div>
