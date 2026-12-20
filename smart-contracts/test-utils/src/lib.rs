@@ -11,9 +11,11 @@
 //! Both helpers are native-test-only. They are pulled in through
 //! `[dev-dependencies]`, so they never link into a deployed Wasm binary.
 
+pub mod auth;
 pub mod gas;
 pub mod storage;
 
+pub use auth::{assert_unauthorized, AuthAudit, UnauthorizedOutcome};
 pub use storage::{
     assert_storage_within, measure_storage, StorageAudit, StorageBudget, StorageDelta,
     StorageFootprint,
