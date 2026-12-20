@@ -15,6 +15,7 @@ members = [
     "contracts/reputation",
     "contracts/staking",
     "contracts/dispute",
+    "contracts/payment-splitter",
     "test-utils",
     "tests/integration",
     "tests/fuzz",
