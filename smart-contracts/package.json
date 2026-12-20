@@ -20,7 +20,8 @@
     "audit:auth": "node scripts/auth-audit.mjs",
     "events:validate": "node scripts/events-validate.mjs",
     "events:codegen": "node scripts/events-codegen.mjs",
-    "deploy:testnet": "node --experimental-strip-types scripts/deploy-pipeline.ts"
+    "deploy:testnet": "node --experimental-strip-types scripts/deploy-pipeline.ts",
+    "check:wasm": "node scripts/check-wasm-size.mjs"
   },
   "keywords": [
     "stellar",
