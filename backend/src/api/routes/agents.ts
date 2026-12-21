@@ -656,15 +656,17 @@ export function createAgentsRouter(options: AgentsRouterOptions = {}): Router {
           payload: { agentId: agent.id },
         });
 
-        db.upsert({ ...agent, lastSeenAt: new Date().toISOString(), status: "online" });
+        const now = new Date().toISOString();
+        db.upsert({ ...agent, lastSeenAt: now, lastHeartbeatAt: now, status: "online" });
         const updated = db.findById(req.params.id);
 
-        // Await invalidation so the updated lastSeenAt is visible on the next GET
+        // Await invalidation so the updated lastHeartbeatAt is visible on the next GET
         await invalidateAgentsCache().catch(() => {/* best-effort */});
 
         res.status(200).json({
           status: "ok",
-          lastSeenAt: updated?.lastSeenAt ?? new Date().toISOString(),
+          lastSeenAt: updated?.lastSeenAt ?? now,
+          lastHeartbeatAt: updated?.lastHeartbeatAt ?? now,
         });
       } catch (error) {
         if (isAgentAuthError(error)) recordAuthFailure(req.ip ?? "unknown");
