@@ -104,6 +104,12 @@ export function AgentDetailModal({ agent, onClose }: AgentDetailModalProps) {
             </dd>
           </div>
 
+          <div className={styles.fieldWide}>
+            <dt>{t('agent.modal.lastSeen')}</dt>
+            <dd className={styles.mono}>
+              {agent.lastSeenAt ?? t('common.notAvailable')}
+            </dd>
+          </div>
           </dl>
 
           <Link
