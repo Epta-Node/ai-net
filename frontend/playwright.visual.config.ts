@@ -8,6 +8,11 @@ import { defineConfig, devices } from '@playwright/test';
  * no correctness benefit — a CSS regression shows up the same way in
  * Chromium as it does in Firefox.
  *
+ * Route/width/theme baseline matrix (#1150): landing, dashboard, tasks list +
+ * detail, agents and wallet captured at 375 / 1280 / 1920 px in both themes.
+ * Diff threshold: maxDiffPixelRatio 0.02 (recorded below). Baseline update
+ * command: `npx playwright test --config playwright.visual.config.ts --update-snapshots`.
+ *
  * Baselines are generated/verified with the `mcr.microsoft.com/playwright`
  * Docker image pinned to the `@playwright/test` version in package.json, so
  * local updates match what CI renders. See `tests/visual/README.md`.
