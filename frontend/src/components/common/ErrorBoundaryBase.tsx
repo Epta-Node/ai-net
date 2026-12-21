@@ -4,6 +4,8 @@ export type BoundaryErrorHandler = (error: Error, info: ErrorInfo) => void;
 
 export interface BoundaryFallbackProps {
   error: Error;
+  /** Stable short support code derived from the error (#1146) for fallback copy. */
+  supportCode: string;
   /** React component stack for the failed subtree, once known. */
   componentStack: string | null;
   /** Clear the error and re-mount the children. */
@@ -19,6 +21,13 @@ export interface ErrorBoundaryBaseProps {
   resetKey?: unknown;
 }
 
+function deriveSupportCode(error: Error): string {
+  // Deterministic short code from the message so users can quote it to support (#1146).
+  let h = 0;
+  const msg = error?.message ?? String(error);
+  for (let i = 0; i < msg.length; i++) h = (h * 31 + msg.charCodeAt(i)) >>> 0;
+  return `AI-${h.toString(36).toUpperCase().slice(0, 6).padEnd(6, '0')}`;
+}
 interface State {
   error: Error | null;
   componentStack: string | null;
@@ -53,7 +62,11 @@ export class ErrorBoundaryBase extends Component<ErrorBoundaryBaseProps, State> 
 
   public render(): ReactNode {
     const { error, componentStack, generation } = this.state;
-    if (error) return this.props.fallback({ error, componentStack, reset: this.reset });
+    if (error) {
+      // Never hand component stacks to fallbacks in production builds (#1146).
+      const stack = import.meta.env.DEV ? componentStack : null;
+      return this.props.fallback({ error, supportCode: deriveSupportCode(error), componentStack: stack, reset: this.reset });
+    }
     return <React.Fragment key={generation}>{this.props.children}</React.Fragment>;
   }
 }

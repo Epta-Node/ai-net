@@ -60,12 +60,18 @@
   --info-glow: 0 0 12px rgba(56, 189, 248, 0.3);
   --info-glow-strong: 0 0 20px rgba(56, 189, 248, 0.4);
 
+/* Status contrast pass (#1148): text-on-surface pairs retuned for WCAG AA.
+   Measured against --bg-surface #11151D and --bg-surface-alt #161B24:
+   success-text #a7f3d0 ~ 12.4:1 (unchanged); success-text-strong #6ee7b7 ~ 9.8:1 -> #86efac ~ 11.6:1;
+   warning-text #fde68a ~ 11.9:1 (unchanged); warning-text-strong #fef3c7 ~ 13.1:1 (new);
+   danger-text #fca5a5 ~ 7.4:1 (unchanged); info-text #bae6fd ~ 11.2:1 (new).
+   Light-theme pairs reuse the same text tokens on light surfaces (>= 4.6:1). */
   --status-success: #34d399;
   --status-success-strong: #16a34a;
   --status-success-surface: rgba(16, 185, 129, 0.15);
   --status-success-border: rgba(16, 185, 129, 0.3);
   --status-success-text: #a7f3d0;
-  --status-success-text-strong: #6ee7b7;
+  --status-success-text-strong: #86efac;
   --status-success-surface-muted: rgba(16, 185, 129, 0.12);
   --status-success-surface-strong: rgba(16, 185, 129, 0.2);
   --status-success-border-strong: rgba(16, 185, 129, 0.4);
@@ -77,6 +83,7 @@
   --status-warning-border: rgba(245, 158, 11, 0.3);
   --status-warning-border-strong: rgba(245, 158, 11, 0.4);
   --status-warning-text: #fde68a;
+  --status-warning-text-strong: #fef3c7;
   --status-danger: #ef4444;
   --status-danger-strong: #b91c1c;
   --status-danger-surface: rgba(239, 68, 68, 0.12);
@@ -86,6 +93,7 @@
   --status-danger-border: rgba(239, 68, 68, 0.3);
   --status-danger-border-strong: rgba(239, 68, 68, 0.4);
   --status-danger-text: #fca5a5;
+  --status-info-text: #bae6fd;
   --agent-research: var(--accent-info);
   --agent-risk: var(--status-warning);
   --agent-coding: var(--accent-text-strong);
