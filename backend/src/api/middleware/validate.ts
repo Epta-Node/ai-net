@@ -31,6 +31,8 @@ export interface ValidationErrorBody {
       fieldErrors: Record<string, Record<string, string[]>>;
       /** Flat list with full dotted paths. */
       flatErrors: FieldError[];
+      /** Same list under the conventional `details[]` name. */
+      fields: FieldError[];
     };
     path: string;
     correlationId: string;
@@ -39,6 +41,8 @@ export interface ValidationErrorBody {
   statusCode: number;
   path: string;
   requestId: string;
+  /** Uniform `details[]` array with the offending field paths. */
+  details: FieldError[];
 }
 
 /**
@@ -119,6 +123,7 @@ export function validate(schemaOrTargets: ZodSchema | ValidateTargets): Validate
           details: {
             fieldErrors: errors,
             flatErrors: fieldErrors,
+            fields: fieldErrors,
           },
           path: req.path,
           correlationId,
@@ -127,6 +132,7 @@ export function validate(schemaOrTargets: ZodSchema | ValidateTargets): Validate
         statusCode: 400,
         path: req.path,
         requestId: (res.locals.requestId as string | undefined) ?? "unknown",
+        details: fieldErrors,
       };
       res.status(400).json(body);
       return;

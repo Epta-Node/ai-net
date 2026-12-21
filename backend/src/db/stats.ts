@@ -1,4 +1,5 @@
 import type { CostTotalsSummary, StatsResponse, TimePoint } from '../types/stats';
+import { countDlqItems } from './dlq';
 
 import Database from 'better-sqlite3';
 
@@ -266,5 +267,6 @@ export async function getStats(db: DbClient, now: Date = new Date()): Promise<St
     tasksLast7d: buildDailySeries(start7d, today, taskDayRows),
     xlmLast7d: buildDailySeries(start7d, today, xlmDayRows),
     cost: { ...costTotals, costLast7d: buildDailySeries(start7d, today, costDayRows) },
+    dlqSize: countDlqItems(db),
   };
 }

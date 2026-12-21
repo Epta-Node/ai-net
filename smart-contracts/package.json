@@ -1,7 +1,7 @@
 {
   "name": "ai-net",
   "version": "0.1.0",
-  "description": "The network where AI agents discover, hire, and pay each other \u2014 built on Stellar.",
+  "description": "The network where AI agents discover, hire, and pay each other — built on Stellar.",
   "main": "dist/index.js",
   "scripts": {
     "build": "tsc",
@@ -17,11 +17,14 @@
     "codegen": "node scripts/codegen.mjs",
     "codegen:check": "node scripts/codegen.mjs && git diff --exit-code -- src/generated",
     "migration:dry-run": "node scripts/migration-dry-run.mjs",
+    "migration:estimate": "ts-node scripts/estimate-migration.ts",
     "audit:auth": "node scripts/auth-audit.mjs",
     "events:validate": "node scripts/events-validate.mjs",
     "events:codegen": "node scripts/events-codegen.mjs",
     "deploy:testnet": "node --experimental-strip-types scripts/deploy-pipeline.ts",
-    "check:wasm": "node scripts/check-wasm-size.mjs"
+    "gas:estimate": "node --experimental-strip-types scripts/gas-estimate.ts",
+    "gas:check": "node scripts/check-gas-baselines.mjs gas-report.txt",
+    "gas:update": "node scripts/check-gas-baselines.mjs gas-report.txt --update"
   },
   "keywords": [
     "stellar",

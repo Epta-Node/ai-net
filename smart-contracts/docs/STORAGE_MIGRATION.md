@@ -429,3 +429,111 @@ If data is corrupted:
 - [Soroban Documentation](https://soroban.stellar.org/docs)
 - [Contract Upgrade Examples](https://github.com/stellar/soroban-examples)
 - [Storage Best Practices](https://soroban.stellar.org/docs/fundamentals-and-concepts/storage)
+
+## TypeScript Migration Framework
+
+The `src/migration` module runs one-shot, versioned data transformations across
+all on-chain entries of a contract. It is deliberately transport-agnostic:
+
+- `LedgerSource.getLedgerEntries(contractId, cursor)` pages through every entry.
+  `RpcLedgerSource` implements it on top of `SorobanRpc.Server.getLedgerEntries`;
+  the operator supplies `listKeys` and a `LedgerKeyCodec` because RPC is
+  key-addressed and does not enumerate contract data by itself.
+- `StorageWriter.putEntries(contractId, entries)` writes the transformed values.
+  `ContractInvokeStorageWriter` delegates writes and marker access to the
+  upgraded contract's own methods (`apply_migration_entries`,
+  `get_migration_version`, `set_migration_version`, `clear_migration_version`).
+- Each transform lives in `src/migration/transforms/` and exports `up`, `down`,
+  plus optional `isNew` and `validate` predicates.
+
+`MigrationRunner.run()` reads all pages, skips entries already in the new
+schema, writes the rest, records a migration marker, then re-reads a deterministic
+10% sample and validates it. A second run with the same marker is reported as
+`already-applied` instead of rewriting state. `rollback()` applies `down` and
+clears the marker.
+
+Before spending fees, estimate the cost:
+
+```bash
+npm run migration:estimate -- --contract CXXX... --entries storage.json \
+  --migration agent-record-v1-to-v2
+```
+
+`--entries` accepts either an array of `{ key, value }` entries or a plain
+`{ key: value }` map. The estimate reports `totalEntries`,
+`computeUnitsPerEntry` (100,000 by default), `totalComputeUnits`, the
+fee in stroops, and `estimatedXlm`. `--dry-run` prints the estimate and never
+submits a transaction.
+
+### Worked example: adding `successRate` to `AgentRecord`
+
+Old storage value:
+
+```json
+{
+  "agent-1": {
+    "id": "agent-1",
+    "name": "Research Agent",
+    "capability": "research",
+    "priceXLM": 12,
+    "stellarAddress": "GABCD..."
+  }
+}
+```
+
+The transform in `src/migration/transforms/agentRecordV1ToV2.ts`:
+
+```ts
+up(old) {
+  return {
+    ...old,
+    schemaVersion: 2,
+    successRate: typeof old.reputationScore === "number" ? old.reputationScore : 1,
+  };
+}
+
+down(newEntry) {
+  const { schemaVersion, successRate, ...old } = newEntry;
+  return old;
+}
+```
+
+Run it read-only first; every entry that would change is printed:
+
+```ts
+const runner = new MigrationRunner(source, writer, agentRecordV1ToV2);
+await runner.run({
+  contractId: "CXXX...",
+  dryRun: true,
+  onProgress: ({ change }) => {
+    if (change) console.log(`${change.key}: ${JSON.stringify(change.before)} -> ${JSON.stringify(change.after)}`);
+  },
+});
+```
+
+Then apply it:
+
+```ts
+const result = await runner.run({ contractId: "CXXX..." });
+```
+
+Resulting storage value:
+
+```json
+{
+  "agent-1": {
+    "id": "agent-1",
+    "name": "Research Agent",
+    "capability": "research",
+    "priceXLM": 12,
+    "stellarAddress": "GABCD...",
+    "schemaVersion": 2,
+    "successRate": 1
+  }
+}
+```
+
+A second run returns `status: "already-applied"`. If the upgrade must be
+reverted, `runner.rollback({ contractId: "CXXX..." })` removes `schemaVersion`
+and `successRate` and clears the marker. The full flow is covered by
+`tests/migration.test.ts`.

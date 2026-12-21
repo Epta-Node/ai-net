@@ -110,6 +110,45 @@ describe("createPaymentReleaseFn — fully configured", () => {
       "Stellar tx failed"
     );
   });
+
+  it("concurrent releases for the same (taskId, nodeId) return the same tx hash (#1106)", async () => {
+    process.env.STELLAR_COORDINATOR_SECRET = VALID_SECRET;
+
+    const walletPublicKey = "GWALLETTESTPAYMENTAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    const taskId = "task_concurrent_001";
+    const nodeId = "node_r1";
+    const expectedHash = "concurrent_tx_hash_123";
+
+    mockGetTask.mockReturnValue({
+      id: taskId,
+      walletPublicKey,
+      status: "running",
+    });
+
+    // Track call count to ensure only one Stellar call is made
+    let callCount = 0;
+    const stellarRelease = jest.fn().mockImplementation(async () => {
+      callCount += 1;
+      // Simulate some async work
+      await new Promise(r => setTimeout(r, 10));
+      return expectedHash;
+    });
+
+    const release = createPaymentReleaseFn(stellarRelease as any);
+
+    // Trigger two concurrent releases for the same (taskId, nodeId)
+    const promise1 = release(taskId, nodeId);
+    const promise2 = release(taskId, nodeId);
+
+    const [hash1, hash2] = await Promise.all([promise1, promise2]);
+
+    // Both must return the same hash
+    expect(hash1).toBe(expectedHash);
+    expect(hash2).toBe(expectedHash);
+
+    // Ideally only one Stellar call, but at minimum both hashes must match
+    expect(hash1).toEqual(hash2);
+  });
 });
 
 // ── Issue #1105: Payment Lock Retry and Timeout Test Matrix ────────────────

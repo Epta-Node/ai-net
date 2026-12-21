@@ -533,6 +533,16 @@ export class Coordinator {
           node.error = hasUnresolvedDependency ? 'dependency_not_found' : 'upstream_failed';
           failed.add(node.nodeId);
           updateNode(taskId, node.nodeId, { status: 'failed', error: node.error });
+
+          // Decrement reputation for blocked node's agent (#1108)
+          if (node.agentId) {
+            try {
+              updateAgentReputation(node.agentId, -1);
+            } catch (repErr) {
+              taskLog.warn({ agentId: node.agentId, err: repErr }, 'failed to decrement agent reputation on node block');
+            }
+          }
+
           this.bus.emit(taskId, {
             type: 'node_failed',
             taskId,
@@ -775,6 +785,14 @@ export class Coordinator {
         node.quality = quality;
       }
       updateNode(taskId, node.nodeId, { status: 'completed', result, quality: node.quality });
+
+      // Increment reputation on successful node completion (#1108)
+      try {
+        updateAgentReputation(agentId, +1);
+      } catch (err) {
+        taskLog.warn({ agentId, err }, 'failed to increment agent reputation on node completion');
+      }
+
       this.bus.emit(taskId, {
         type: 'node_completed',
         taskId,
@@ -839,6 +857,14 @@ export class Coordinator {
       node.status = 'failed';
       node.error = asErrorMessage(err);
       updateNode(taskId, node.nodeId, { status: 'failed', error: node.error });
+
+      // Decrement reputation on node failure (#1108)
+      try {
+        updateAgentReputation(agentId, -1);
+      } catch (repErr) {
+        taskLog.warn({ agentId, err: repErr }, 'failed to decrement agent reputation on node failure');
+      }
+
       this.bus.emit(taskId, {
         type: 'node_failed',
         taskId,
