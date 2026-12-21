@@ -47,6 +47,27 @@ const RoutedContent: React.FC = () => {
   useTextDirection()
   const { isOpen, closePalette, commands } = useCommandPalette()
   const { pathname } = useLocation()
+  // Per-route document titles (#1144): each route announces itself for history,
+  // navigation and screen readers; task detail titles include the task id, and
+  // the previous title is restored whenever the route unmounts.
+  const prevTitleRef = React.useRef<string | null>(null)
+  React.useEffect(() => {
+    const previous = prevTitleRef.current ?? document.title
+    prevTitleRef.current = previous
+    let next = 'ai-net'
+    if (pathname === '/') next = 'ai-net — Home'
+    else if (pathname.startsWith('/dashboard')) next = 'ai-net — Dashboard'
+    else if (pathname.startsWith('/wallet')) next = 'ai-net — Wallet'
+    else if (pathname.startsWith('/agents/')) next = 'ai-net — Agent analytics'
+    else if (pathname.startsWith('/agents')) next = 'ai-net — Agents'
+    else if (pathname.startsWith('/tasks/new')) next = 'ai-net — New task'
+    else if (pathname.startsWith('/tasks/history')) next = 'ai-net — Task history'
+    else if (pathname.startsWith('/tasks/')) next = `ai-net — Task ${pathname.split('/')[2] ?? ''}`
+    document.title = next
+    return () => {
+      document.title = previous
+    }
+  }, [pathname])
 
   return (
     <>

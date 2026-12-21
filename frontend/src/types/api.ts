@@ -56,6 +56,7 @@ export interface AgentRecord {
   status: 'active' | 'inactive' | string;
   endpoint?: string;
   registrationTxHash?: string;
+  lastSeenAt?: string;
 }
 
 export interface TimePoint {

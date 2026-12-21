@@ -180,3 +180,53 @@ describe('AgentFilters search debounce (#888)', () => {
     expect(onSearchChange).not.toHaveBeenCalled()
   })
 })
+
+// Capability filter pill multi-select coverage (#1142).
+describe('AgentFilters capability pills', () => {
+  const baseProps = (overrides: Partial<Record<string, unknown>> = {}) => ({
+    searchQuery: '',
+    onSearchChange: vi.fn(),
+    selectedCapabilities: [] as string[],
+    onToggleCapability: vi.fn(),
+    availableCapabilities: ['research', 'coding'],
+    sortBy: 'relevance' as const,
+    onSortChange: vi.fn(),
+    resultCount: 5,
+    ...overrides,
+  })
+
+  it('toggle emits the capability in the callback payload', () => {
+    const onToggleCapability = vi.fn()
+    render(<AgentFilters {...baseProps({ onToggleCapability })} />)
+    fireEvent.click(screen.getByRole('button', { name: /research/i }))
+    expect(onToggleCapability).toHaveBeenCalledWith('research')
+  })
+
+  it('toggling an already-selected pill emits the same payload (parent removes it)', () => {
+    const onToggleCapability = vi.fn()
+    const props = { ...baseProps({ onToggleCapability }), selectedCapabilities: ['research'] }
+    const { rerender } = render(<AgentFilters {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: /research/i }))
+    rerender(<AgentFilters {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: /research/i }))
+    expect(onToggleCapability).toHaveBeenCalledTimes(2)
+    expect(onToggleCapability).toHaveBeenNthCalledWith(2, 'research')
+  })
+
+  it('Reset reports clear-all so the page can empty selection and sync the URL', () => {
+    const onReset = vi.fn()
+    render(
+      <AgentFilters
+        {...baseProps({ onReset, selectedCapabilities: ['research', 'coding'] })}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+    expect(onReset).toHaveBeenCalledTimes(1)
+  })
+
+  it('renders without pills when no capabilities are available (loading-safe, not hidden)', () => {
+    render(<AgentFilters {...baseProps({ availableCapabilities: [] })} />)
+    expect(screen.queryByRole('button', { name: /research/i })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Reset' })).toBeInTheDocument()
+  })
+})
