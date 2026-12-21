@@ -11,4 +11,6 @@
 export * from "./common";
 export * from "./task";
 export * from "./agent";
+export * from "./webhook";
+export * from "./adminAuth";
 export * from "./openapi";

@@ -21,7 +21,7 @@ import { eventBus } from '../coordinator/eventBus';
 import { getTask } from '../coordinator/taskStore';
 import { createTaskDb, getTaskDb } from '../db/tasks';
 import { createPaymentReleaseFn, type StellarReleasePaymentFn } from '../payment';
-import { getGlobalJobQueue, JobWorker, type JobQueue } from '../queue';
+import { DLQ, getGlobalJobQueue, getJobDb, JobWorker, type JobQueue } from '../queue';
 import { createHeartbeatService, type HeartbeatServiceOptions } from '../services/heartbeat';
 import { metricsMiddleware, metricsService } from '../services/metrics';
 import { getEventStore } from '../events/eventStore';
@@ -100,6 +100,8 @@ export interface AppOptions {
   disableCompression?: boolean;
   queue?: JobQueue;
   jobWorker?: JobWorker;
+  /** Poison-message DLQ shared by the worker, admin API and stats. */
+  dlq?: DLQ;
   /** Custom auth service instance */
   authService?: AuthService;
   /** Enable background queue worker (default: true) */
@@ -234,6 +236,8 @@ export function createApp(opts: AppOptions = {}): {
     opts.releasePayment ?? createPaymentReleaseFn(tryLoadStellarRelease());
 
   const jobQueue = opts.queue ?? getGlobalJobQueue();
+  const dlq = opts.dlq ?? new DLQ(getJobDb());
+  const stopDlqRetention = dlq.startRetentionJob();
   jobQueue.setDefaultMaxAttempts(config.JOB_MAX_ATTEMPTS);
   const jobWorker =
     opts.jobWorker ??
@@ -250,8 +254,9 @@ export function createApp(opts: AppOptions = {}): {
       // Retry policy (#752): full-jitter backoff, then the dead-letter queue.
       baseBackoffMs: config.JOB_BACKOFF_BASE_MS,
       maxBackoffMs: config.JOB_BACKOFF_MAX_MS,
-      maxAttempts: config.JOB_MAX_ATTEMPTS,
-    });
+        maxAttempts: config.JOB_MAX_ATTEMPTS,
+        dlq,
+      });
   jobQueue.setWorker(jobWorker);
 
   if (opts.enableQueueWorker !== false) {
@@ -340,7 +345,7 @@ export function createApp(opts: AppOptions = {}): {
   app.post("/api/admin/dlq/:jobId/replay", idempotencyMiddleware);
 
   // ── Stats routes ───────────────────────────────────────────────────────────
-  app.use('/api/stats', publicLimiter.middleware, createStatsRouter(getTaskDb()));
+  app.use('/api/stats', publicLimiter.middleware, createStatsRouter(getTaskDb(), dlq));
 
   // ── Wallet quota routes (Issue #999) ───────────────────────────────────────
   // `GET /api/wallet/:publicKey/quota` is public read-only introspection; the
@@ -364,6 +369,7 @@ export function createApp(opts: AppOptions = {}): {
   app.use('/api/agents', publicLimiter.middleware);
   app.post('/api/agents/register', registerRateLimitMiddleware);
   app.use('/api/agents', agentsRouter);
+  app.use('/api/webhooks', publicLimiter.middleware, createWebhooksRouter());
 
   // ── Agent watchdog alerts (Issue #379) ─────────────────────────────────────
   app.use(
@@ -540,7 +546,7 @@ export function createApp(opts: AppOptions = {}): {
     '/api/admin',
     timeoutBudget('admin'),
     adminLimiter.middleware,
-    createAdminRouter({ queue: jobQueue, reconciliation: opts.reconciliation, watchdog })
+    createAdminRouter({ queue: jobQueue, reconciliation: opts.reconciliation, watchdog, dlq })
   );
 
   // ── Feature-flag admin routes (#425) ───────────────────────────────────────
@@ -639,6 +645,7 @@ export function createApp(opts: AppOptions = {}): {
     );
     Promise.all([drainWorker(), streamDrain]).finally(async () => {
       heartbeatService.stop();
+      stopDlqRetention();
       // Stop the watchdog before the server goes away, and clear the cost flush
       // timer last so any final in-flight spend still gets written.
       watchdog.stop();
