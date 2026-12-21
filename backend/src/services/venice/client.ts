@@ -116,8 +116,7 @@ export async function pingVeniceApi(apiKey: string, timeoutMs = 3_000): Promise<
       headers: { Authorization: `Bearer ${apiKey}` },
       signal: controller.signal,
     });
-    // A 401 still confirms connectivity; credentials are configured separately.
-    if (!response.ok && response.status !== 401) {
+    if (!response.ok) {
       throw new Error(`Venice API responded ${response.status}`);
     }
   } finally {

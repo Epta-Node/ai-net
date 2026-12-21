@@ -19,6 +19,19 @@ describe('RecentTasksTable i18n', () => {
     });
   });
 
+  it('renders task links and status chips for fixture rows', () => {
+    render(
+      <ToastProvider>
+        <RecentTasksTable walletAddress={WALLET} loading={false} tasks={[{
+          id: 'task-12345678', taskId: 'task-12345678', status: 'completed', createdAt: '2026-01-01T00:00:00Z',
+        } as never]} />
+      </ToastProvider>,
+    );
+    expect(screen.getByRole('link', { name: /view/i })).toHaveAttribute('href', '/tasks/task-12345678');
+    expect(screen.getByText('Completed')).toBeInTheDocument();
+    expect(screen.getByTestId('agent-row-task-12345678')).toHaveAttribute('tabindex', '0');
+  });
+
   it('renders empty state since the API endpoint does not exist', () => {
     renderTable();
 

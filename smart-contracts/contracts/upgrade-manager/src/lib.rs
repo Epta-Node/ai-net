@@ -623,6 +623,33 @@ impl UpgradeManager {
         env.storage().persistent().get(&DataKey::Version(version))
     }
 
+    /// Get current version plus the last 5 upgrades in reverse-chronological order.
+    pub fn get_contract_version(env: Env) -> Option<(ContractVersion, Vec<ContractVersion>)> {
+        let current = get_current_version(&env)?;
+        let index: Vec<String> = env
+            .storage()
+            .persistent()
+            .get(&DataKey::VersionIndex)
+            .unwrap_or_else(|| Vec::new(&env));
+        let mut history: Vec<ContractVersion> = Vec::new(&env);
+        // walk from end backwards, skip current, take up to 5
+        let len = index.len();
+        let mut i = len;
+        let mut count: u32 = 0;
+        while i > 0 && count < 5 {
+            i -= 1;
+            let v = index.get(i).unwrap();
+            if v == current.version {
+                continue;
+            }
+            if let Some(rec) = env.storage().persistent().get::<_, ContractVersion>(&DataKey::Version(v.clone())) {
+                history.push_back(rec);
+                count += 1;
+            }
+        }
+        Some((current, history))
+    }
+
     /// Create an upgrade proposal and start governance.
     ///
     /// Returns the new proposal id. The proposer is recorded as the first
@@ -903,17 +930,27 @@ impl UpgradeManager {
             .instance()
             .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
 
+        let old_version = previous_version
+            .map(|v| v.version)
+            .unwrap_or(String::from_str(&env, "none"));
         env.events().publish(
             (symbol_short!("upgrade"), symbol_short!("applied")),
             UpgradeAppliedEvent {
                 proposal_id,
-                old_version: previous_version
-                    .map(|v| v.version)
-                    .unwrap_or(String::from_str(&env, "none")),
-                new_version: proposal.new_version,
-                wasm_hash: proposal.new_wasm_hash,
-                admin: executor_address,
+                old_version: old_version.clone(),
+                new_version: proposal.new_version.clone(),
+                wasm_hash: proposal.new_wasm_hash.clone(),
+                admin: executor_address.clone(),
                 rollback_deadline,
+            },
+        );
+        env.events().publish(
+            (symbol_short!("upgrade"), symbol_short!("upgraded")),
+            ContractUpgraded {
+                contract_id: String::from_str(&env, "self"),
+                old_version,
+                new_version: proposal.new_version,
+                timestamp: env.ledger().timestamp(),
             },
         );
 

@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DashboardPanel } from './DashboardPanel';
 import dashboardPanelCss from './DashboardPanel.module.css?raw';
 import dashboardCss from '../../pages/dashboard.module.css?raw';
+import { ApiError } from '../../services/apiErrors';
 
 const renderPanel = (props: Partial<React.ComponentProps<typeof DashboardPanel>> = {}) =>
   render(
@@ -27,6 +28,26 @@ describe('DashboardPanel', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Request failed');
     screen.getByRole('button', { name: /retry/i }).click();
     expect(onRetry).toHaveBeenCalledOnce();
+  });
+
+  it('shows mapped copy and a retry CTA for a retryable API error', () => {
+    const onRetry = vi.fn();
+    renderPanel({
+      error: new ApiError(503, 'raw upstream text', '/api/stats', 'UPSTREAM_UNAVAILABLE'),
+      onRetry,
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent(/service unavailable/i);
+    expect(screen.getByRole('alert')).not.toHaveTextContent('raw upstream text');
+    expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument();
+  });
+
+  it('hides the retry CTA when the API error is not retryable', () => {
+    renderPanel({
+      error: new ApiError(429, 'quota', '/api/tasks', 'QUOTA_EXCEEDED'),
+      onRetry: vi.fn(),
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent(/daily limit/i);
+    expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument();
   });
 
   it('renders an explanatory empty state', () => {

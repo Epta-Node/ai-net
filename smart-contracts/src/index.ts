@@ -10,11 +10,15 @@
 export * from './registry/registry';
 export * from './coordinator/coordinator';
 export * from './payment/payment';
+export * from './payment/paymentSplitter';
 export * from './agent_bidding/agent_bidding';
 export * from './agent_marketplace/agent_marketplace';
 export * from './dispute/resolution';
 export * from './task_store/task_store';
 export * from './upgrade_manager/upgrade_manager';
+export * from './reputation/reputationClient';
+export * from './staking/stakingClient';
+export * from './dispute/disputeClient';
 
 // Type definitions
 export * from './types';

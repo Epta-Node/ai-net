@@ -458,7 +458,9 @@ fn test_log_new_error() {
     client.submit_error(&error_id, &error_code, &message, &agent_id, &ttl);
 
     // Verify error retrieval by ID
-    let record = client.get_error(&error_id).expect("error record should exist");
+    let record = client
+        .get_error(&error_id)
+        .expect("error record should exist");
     assert_eq!(record.error_code, 404);
     assert_eq!(record.message, message);
     assert_eq!(record.agent_id, agent_id);
@@ -556,21 +558,45 @@ fn get_errors_by_agent_filters_correctly() {
     let (env, client) = setup(1_000);
 
     let id1 = id(&env, 1);
-    client.submit_error(&id1, &42, &sym(&env, "msg1"), &sym(&env, "agent_A"), &10_000);
+    client.submit_error(
+        &id1,
+        &42,
+        &sym(&env, "msg1"),
+        &sym(&env, "agent_A"),
+        &10_000,
+    );
 
     let id2 = id(&env, 2);
-    client.submit_error(&id2, &42, &sym(&env, "msg2"), &sym(&env, "agent_B"), &10_000);
+    client.submit_error(
+        &id2,
+        &42,
+        &sym(&env, "msg2"),
+        &sym(&env, "agent_B"),
+        &10_000,
+    );
 
     let id3 = id(&env, 3);
-    client.submit_error(&id3, &43, &sym(&env, "msg3"), &sym(&env, "agent_A"), &10_000);
+    client.submit_error(
+        &id3,
+        &43,
+        &sym(&env, "msg3"),
+        &sym(&env, "agent_A"),
+        &10_000,
+    );
 
     let agent_a_errors = client.get_errors_by_agent(&sym(&env, "agent_A"));
     assert_eq!(agent_a_errors.len(), 2);
-    assert_eq!(agent_a_errors.get(0).unwrap().agent_id, sym(&env, "agent_A"));
+    assert_eq!(
+        agent_a_errors.get(0).unwrap().agent_id,
+        sym(&env, "agent_A")
+    );
 
     let agent_b_errors = client.get_errors_by_agent(&sym(&env, "agent_B"));
     assert_eq!(agent_b_errors.len(), 1);
-    assert_eq!(agent_b_errors.get(0).unwrap().agent_id, sym(&env, "agent_B"));
+    assert_eq!(
+        agent_b_errors.get(0).unwrap().agent_id,
+        sym(&env, "agent_B")
+    );
 
     let empty_errors = client.get_errors_by_agent(&sym(&env, "agent_C"));
     assert_eq!(empty_errors.len(), 0);
@@ -584,7 +610,13 @@ fn get_errors_by_agent_skips_expired() {
     client.submit_error(&id1, &42, &sym(&env, "msg1"), &sym(&env, "agent_A"), &100);
 
     let id2 = id(&env, 2);
-    client.submit_error(&id2, &42, &sym(&env, "msg2"), &sym(&env, "agent_A"), &10_000);
+    client.submit_error(
+        &id2,
+        &42,
+        &sym(&env, "msg2"),
+        &sym(&env, "agent_A"),
+        &10_000,
+    );
 
     env.ledger().set_timestamp(2_000);
 

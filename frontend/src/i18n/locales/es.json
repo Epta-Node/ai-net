@@ -54,6 +54,8 @@
   "wallet.publicKey": "Clave pública",
   "wallet.reconnect": "Reconectar",
   "wallet.availableBalance": "Saldo disponible",
+  "wallet.updatedSecondsAgo": "Actualizado hace {{seconds}} s",
+  "wallet.refreshing": "Actualizando saldo",
   "wallet.copyAddress": "Copiar dirección",
   "wallet.copied": "¡Copiado!",
   "wallet.connectedVia": "Conectado vía {{method}}",
@@ -487,5 +489,16 @@
   "page.forbidden.title": "Acceso denegado",
   "page.forbidden.body": "No tienes permiso para ver este recurso.",
   "page.forbidden.goDashboard": "Ir al panel",
-  "page.forbidden.goHome": "Volver al inicio"
+  "page.forbidden.goHome": "Volver al inicio",
+  "page.dashboard.networkGraph.title": "Red de agentes",
+  "page.dashboard.networkGraph.fitView": "Ajustar vista",
+  "page.dashboard.networkGraph.coordinator": "Coordinador",
+  "page.dashboard.networkGraph.loading": "Cargando la red de agentes…",
+  "page.dashboard.networkGraph.empty": "Aún no hay agentes registrados.",
+  "page.dashboard.networkGraph.error": "No se pudo cargar la red de agentes.",
+  "page.dashboard.networkGraph.retry": "Reintentar",
+  "page.dashboard.networkGraph.nodeLabel": "{{name}} ({{capability}}), tareas en curso: {{load}}. Abrir detalles",
+  "page.dashboard.networkGraph.status.connected": "En vivo",
+  "page.dashboard.networkGraph.status.connecting": "Conectando…",
+  "page.dashboard.networkGraph.status.disconnected": "Sin conexión"
 }

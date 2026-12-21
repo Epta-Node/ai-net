@@ -295,6 +295,8 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({
                     mainLoaded ? styles.lightboxImageLoaded : styles.lightboxImageLoading
                   }`}
                   data-testid="lightbox-image"
+                  width={1200}
+                  height={800}
                   loading="lazy"
                   decoding="async"
                   drag={scale > 1}
@@ -372,6 +374,8 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({
                       src={img.url}
                       alt={img.title || t('a11y.thumbnail', { index: idx + 1 })}
                       className={styles.thumbImg}
+                      width={96}
+                      height={72}
                       loading="lazy"
                       decoding="async"
                       data-testid={`thumb-img-${idx}`}

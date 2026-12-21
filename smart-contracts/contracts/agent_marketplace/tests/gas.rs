@@ -96,7 +96,10 @@ fn benchmark_create_listing() {
     std::println!("create_listing: actual CPU instructions = {actual}");
 
     // Benchmark should be reasonable (< 200k instructions)
-    assert!(actual > 0 && actual < 200_000, "create_listing gas cost: {actual}");
+    assert!(
+        actual > 0 && actual < 200_000,
+        "create_listing gas cost: {actual}"
+    );
 }
 
 #[test]
@@ -122,15 +125,18 @@ fn benchmark_update_listing() {
     env.cost_estimate().budget().reset_tracker();
     client.update_listing(
         &Symbol::new(&env, "upd_svc"),
-        &2_000_000,  // New price
-        &250,        // New reputation
-        &12,         // New response time
+        &2_000_000, // New price
+        &250,       // New reputation
+        &12,        // New response time
     );
     let actual = env.cost_estimate().budget().cpu_instruction_cost();
     std::println!("update_listing: actual CPU instructions = {actual}");
 
     // Update should be cheaper than creation
-    assert!(actual > 0 && actual < 150_000, "update_listing gas cost: {actual}");
+    assert!(
+        actual > 0 && actual < 150_000,
+        "update_listing gas cost: {actual}"
+    );
 }
 
 #[test]
@@ -159,7 +165,10 @@ fn benchmark_remove_listing() {
     std::println!("remove_listing: actual CPU instructions = {actual}");
 
     // Removal should be cheapest operation
-    assert!(actual > 0 && actual < 100_000, "remove_listing gas cost: {actual}");
+    assert!(
+        actual > 0 && actual < 100_000,
+        "remove_listing gas cost: {actual}"
+    );
 }
 
 #[test]
@@ -193,7 +202,10 @@ fn benchmark_purchase_listing() {
     std::println!("purchase_listing: actual CPU instructions = {actual}");
 
     // Purchase is more expensive due to payment processing
-    assert!(actual > 0 && actual < 350_000, "purchase_listing gas cost: {actual}");
+    assert!(
+        actual > 0 && actual < 350_000,
+        "purchase_listing gas cost: {actual}"
+    );
 }
 
 #[test]
@@ -222,5 +234,8 @@ fn benchmark_batch_listings() {
     std::println!("batch_listings (5): total = {actual}, per listing = {per_listing}");
 
     // Marginal cost per listing in batch should be reasonable
-    assert!(per_listing > 0 && per_listing < 200_000, "batch per-listing cost: {per_listing}");
+    assert!(
+        per_listing > 0 && per_listing < 200_000,
+        "batch per-listing cost: {per_listing}"
+    );
 }

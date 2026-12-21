@@ -28,6 +28,7 @@ import type { ReconciliationRouterOptions } from "./reconciliation";
 import type { ReconciliationTrigger } from "../../services/reconciliation.types";
 import { getCostBudgetStatus } from "../../services/budget";
 import { getActiveVeniceKeyPool } from "../../services/venice/keyPool";
+import { getCronJobRegistry } from "../../utils/cronJob";
 import { getVeniceKeyHealthStore } from "../../services/venice/keyHealth";
 import type { WatchdogStatus } from "../../services/agentWatchdog";
 import {
@@ -1049,6 +1050,8 @@ export function createAdminQueueRouter(queue?: JobQueue, dlq?: DLQ): Router {
           },
       activeJobs: active.jobs,
       deadLetterJobs: deadLetter.jobs,
+      // Named interval jobs currently registered (idempotency purge, DLQ retention, ...).
+      scheduledJobs: getCronJobRegistry().list(),
       // Redacted (keyId-only) health of the Venice fallback keys — issue #741.
       veniceKeyHealth: getVeniceKeyHealthStore().snapshot(),
     });
@@ -1098,6 +1101,7 @@ export function createAdminQueueRouter(queue?: JobQueue, dlq?: DLQ): Router {
             concurrency: 0,
             pollIntervalMs: 0,
           },
+      scheduledJobs: getCronJobRegistry().list(),
       veniceKeyHealth: getVeniceKeyHealthStore().snapshot(),
     });
   });

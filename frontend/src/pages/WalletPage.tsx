@@ -73,6 +73,8 @@ function WalletPage() {
     loading: balanceLoading,
     error: balanceError,
     lastUpdatedAt,
+    isRefreshing,
+    updatedSecondsAgo,
   } = useWalletBalance(publicKey)
   const { showToast } = useToast()
   const { transactions, loading: txLoading, error: txError } = useTransactionHistory(publicKey)
@@ -101,7 +103,7 @@ function WalletPage() {
     if (balanceLoading) {
       return <div className={styles.balanceSkeleton} aria-busy="true" />
     }
-    if (balanceError) {
+    if (balanceError && !lastUpdatedAt) {
       return <span className={styles.balanceError}>—</span>
     }
     return (
@@ -110,7 +112,7 @@ function WalletPage() {
         <span className={styles.balanceLabel}>XLM</span>
       </span>
     )
-  }, [balance, balanceLoading, balanceError])
+  }, [balance, balanceLoading, balanceError, lastUpdatedAt, i18n.language])
 
   const balanceChips = useMemo(() => {
     const tokenBalances = balances.filter((entry) => entry.asset_type !== 'native')
@@ -262,7 +264,8 @@ function WalletPage() {
               data-testid="balance-last-updated"
               style={{ fontSize: '0.75rem', color: 'var(--text-muted, #888)', marginTop: '4px' }}
             >
-              Updated just now
+              {t('wallet.updatedSecondsAgo', { seconds: updatedSecondsAgo ?? 0 })}
+              {isRefreshing && <span role="status" aria-label={t('wallet.refreshing')} className={styles.refreshingIndicator}> · {t('wallet.refreshing')}</span>}
             </p>
           )}
         </div>

@@ -16,6 +16,7 @@ import Database from "better-sqlite3";
 import type { Request, Response, NextFunction } from "express";
 import path from "path";
 import { createLogger } from "../../utils/logger";
+import { tooManyRequests } from "./tooManyRequests";
 
 const logger = createLogger({ component: "wallet-rate-limiter" });
 
@@ -23,28 +24,38 @@ const logger = createLogger({ component: "wallet-rate-limiter" });
 
 let _db: Database.Database | null = null;
 
+/**
+ * Create the rate-limit tables and indexes on an already-open connection.
+ * Exported so tests can spin up an in-memory database without touching the
+ * process-wide singleton.
+ */
+export function initRateLimitSchema(db: Database.Database): Database.Database {
+  db.pragma("journal_mode = WAL");
+  db.pragma("busy_timeout = 3000");
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS rate_limit_events (
+      wallet     TEXT NOT NULL,
+      event_type TEXT NOT NULL DEFAULT 'api',
+      ts         INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_rle_wallet_type_ts
+      ON rate_limit_events (wallet, event_type, ts);
+
+    CREATE TABLE IF NOT EXISTS daily_quotas (
+      wallet    TEXT NOT NULL,
+      utc_day   TEXT NOT NULL,
+      task_count INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (wallet, utc_day)
+    );
+  `);
+  return db;
+}
+
 export function getRateLimitDb(dbPath?: string): Database.Database {
   if (!_db) {
     const filePath = dbPath ?? path.join(process.cwd(), "rate_limits.db");
     _db = new Database(filePath);
-    _db.pragma("journal_mode = WAL");
-    _db.pragma("busy_timeout = 3000");
-    _db.exec(`
-      CREATE TABLE IF NOT EXISTS rate_limit_events (
-        wallet     TEXT NOT NULL,
-        event_type TEXT NOT NULL DEFAULT 'api',
-        ts         INTEGER NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_rle_wallet_type_ts
-        ON rate_limit_events (wallet, event_type, ts);
-
-      CREATE TABLE IF NOT EXISTS daily_quotas (
-        wallet    TEXT NOT NULL,
-        utc_day   TEXT NOT NULL,
-        task_count INTEGER NOT NULL DEFAULT 0,
-        PRIMARY KEY (wallet, utc_day)
-      );
-    `);
+    initRateLimitSchema(_db);
     logger.info({ dbPath: filePath }, "rate-limit database opened");
   }
   return _db;
@@ -57,13 +68,13 @@ export function closeRateLimitDb(): void {
 
 // ── Core logic ───────────────────────────────────────────────────────────────
 
-const WINDOW_MS = 60_000;
-const MAX_TASK_SUBMISSIONS_PER_WINDOW = 10;
-const MAX_API_REQUESTS_PER_WINDOW = 500;
-const MAX_TASKS_PER_DAY = 50;
+export const WINDOW_MS = 60_000;
+export const MAX_TASK_SUBMISSIONS_PER_WINDOW = 10;
+export const MAX_API_REQUESTS_PER_WINDOW = 500;
+export const MAX_TASKS_PER_DAY = 50;
 
-function utcDay(): string {
-  return new Date().toISOString().slice(0, 10); // "YYYY-MM-DD"
+function utcDay(nowMs: number = Date.now()): string {
+  return new Date(nowMs).toISOString().slice(0, 10); // "YYYY-MM-DD"
 }
 
 interface QuotaInfo {
@@ -83,10 +94,10 @@ function checkAndRecord(
   db: Database.Database,
   wallet: string,
   eventType: "api" | "task",
+  now: number = Date.now(),
 ): { allowed: boolean; retryAfter: number; resetTimestamp: number } | null {
-  const now = Date.now();
   const cutoff = now - WINDOW_MS;
-  const today = utcDay();
+  const today = utcDay(now);
 
   // ── Evict stale entries for this wallet ──────────────────────────────────
   db.prepare(
@@ -166,10 +177,17 @@ function extractWallet(req: Request): string | null {
   );
 }
 
+export interface WalletRateLimitOptions {
+  /** Clock injection for deterministic TTL tests. Defaults to `Date.now`. */
+  now?: () => number;
+}
+
 export function createWalletRateLimitMiddleware(
   eventType: "api" | "task",
   db?: Database.Database,
+  options: WalletRateLimitOptions = {},
 ) {
+  const now = options.now ?? Date.now;
   return (req: Request, res: Response, next: NextFunction): void => {
     const wallet = extractWallet(req);
     if (!wallet) {
@@ -179,19 +197,16 @@ export function createWalletRateLimitMiddleware(
     }
 
     const resolvedDb = db ?? getRateLimitDb();
-    const breach = checkAndRecord(resolvedDb, wallet, eventType);
+    const breach = checkAndRecord(resolvedDb, wallet, eventType, now());
 
     if (breach) {
-      res.setHeader("Retry-After", String(breach.retryAfter));
-      res.setHeader("X-RateLimit-Reset", String(breach.resetTimestamp));
-      res.status(429).json({
-        error: {
-          message:
-            eventType === "task"
-              ? "Task submission rate limit exceeded"
-              : "API request rate limit exceeded",
-          code: "WALLET_RATE_LIMITED",
-        },
+      tooManyRequests(res, breach.retryAfter, {
+        code: "WALLET_RATE_LIMITED",
+        message:
+          eventType === "task"
+            ? "Task submission rate limit exceeded"
+            : "API request rate limit exceeded",
+        resetAtSeconds: breach.resetTimestamp,
       });
       return;
     }
@@ -213,11 +228,12 @@ export const walletApiRateLimitMiddleware =
 export function getWalletQuota(
   wallet: string,
   db?: Database.Database,
+  now: () => number = Date.now,
 ): QuotaInfo {
   const resolvedDb = db ?? getRateLimitDb();
-  const now = Date.now();
-  const cutoff = now - WINDOW_MS;
-  const today = utcDay();
+  const currentMs = now();
+  const cutoff = currentMs - WINDOW_MS;
+  const today = utcDay(currentMs);
 
   // Evict stale events first.
   resolvedDb

@@ -25,6 +25,8 @@ export interface UseWalletBalanceResult {
   availableXLM: string | null // balanceXLM - reservedXLM
   lastUpdatedAt: Date | null
   isLoading: boolean
+  isRefreshing: boolean
+  updatedSecondsAgo: number | null
   error: Error | null
   refresh: () => void // manual refresh trigger
   // Backwards compatibility fields
@@ -81,9 +83,13 @@ export function useWalletBalance(
   const [balances, setBalances] = useState<WalletBalance[]>([])
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null)
   const [isLoading, setIsLoading] = useState<boolean>(true)
+  const [isRefreshing, setIsRefreshing] = useState(false)
+  const [now, setNow] = useState(Date.now())
   const [error, setError] = useState<Error | null>(null)
 
   const isFirstLoad = useRef(true)
+  const requestVersion = useRef(0)
+  const inFlightKey = useRef<string | null>(null)
   const activeTaskCountRef = useRef(globalActiveTaskCount)
 
   // Clear state on key switch
@@ -93,11 +99,22 @@ export function useWalletBalance(
     setAvailableXLM('0')
     setBalances([])
     setError(null)
-    setIsLoading(true)
+    setIsLoading(Boolean(publicKey))
+    setIsRefreshing(false)
+    setLastUpdatedAt(null)
     isFirstLoad.current = true
+    requestVersion.current++
   }, [publicKey])
 
+  useEffect(() => {
+    if (!lastUpdatedAt) return
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [lastUpdatedAt])
+
   const fetchBalance = useCallback(async () => {
+    if (publicKey && inFlightKey.current === publicKey) return
+    const version = ++requestVersion.current
     if (!publicKey) {
       setBalanceXLM('0')
       setReservedXLM('0')
@@ -105,15 +122,20 @@ export function useWalletBalance(
       setBalances([])
       setError(null)
       setIsLoading(false)
+      setIsRefreshing(false)
       return
     }
 
     if (isFirstLoad.current) {
       setIsLoading(true)
+    } else {
+      setIsRefreshing(true)
     }
+    inFlightKey.current = publicKey
 
     try {
       const res = await fetch(`${HORIZON_URL}/accounts/${publicKey}`)
+      if (version !== requestVersion.current) return
       if (!res.ok) {
         if (res.status === 404) {
           setBalanceXLM('0')
@@ -122,12 +144,14 @@ export function useWalletBalance(
           setBalances([])
           setError(null)
           setLastUpdatedAt(new Date())
+          isFirstLoad.current = false
           return
         }
         throw new Error(`Horizon error: ${res.status}`)
       }
 
       const data = await res.json()
+      if (version !== requestVersion.current) return
       const rawBalances: WalletBalance[] = Array.isArray(data.balances) ? data.balances : []
       const nativeBalanceEntry = rawBalances.find((b) => b.asset_type === 'native')
       const nativeAmount = nativeBalanceEntry?.balance ?? '0'
@@ -147,17 +171,28 @@ export function useWalletBalance(
       setLastUpdatedAt(new Date())
       isFirstLoad.current = false
     } catch (err) {
+      if (version !== requestVersion.current) return
       const errObj = err instanceof Error ? err : new Error('Failed to fetch balance')
       setError(errObj)
     } finally {
-      setIsLoading(false)
+      if (inFlightKey.current === publicKey) inFlightKey.current = null
+      if (version === requestVersion.current) {
+        setIsLoading(false)
+        setIsRefreshing(false)
+      }
     }
   }, [publicKey])
+
+  // The polling hook only restarts when its enabled flag changes, so a switch
+  // between two connected wallets needs its own immediate request.
+  useEffect(() => {
+    void fetchBalance()
+  }, [fetchBalance])
 
   // Polling with visibility and active task gating (usePolling pauses on hidden
   // tabs and resumes with an immediate tick).
   const pollBalance = useCallback(() => {
-    if (pauseWhenNoActiveTask && activeTaskCountRef.current === 0 && globalActiveTaskCount === 0) {
+    if (!isFirstLoad.current && pauseWhenNoActiveTask && activeTaskCountRef.current === 0 && globalActiveTaskCount === 0) {
       return
     }
     void fetchBalance()
@@ -202,6 +237,8 @@ export function useWalletBalance(
     availableXLM,
     lastUpdatedAt,
     isLoading,
+    isRefreshing,
+    updatedSecondsAgo: lastUpdatedAt ? Math.max(0, Math.floor((now - lastUpdatedAt.getTime()) / 1000)) : null,
     error,
     refresh,
     balance: balanceXLM ?? '0',

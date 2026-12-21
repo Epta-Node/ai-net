@@ -6,9 +6,11 @@
 use soroban_sdk::{contractimpl, symbol_short, Address, BytesN, Env, String, Symbol, Vec};
 
 use upgrade_manager::{
+    stored_wasm_hash,
     strutil::{starts_with, str_eq},
+    swap_wasm,
     upgradeable::events::*,
-    swap_wasm, stored_wasm_hash, version_utils, MigrationMetadata, UpgradeStatus, Upgradeable, UpgradeableError,
+    version_utils, MigrationMetadata, UpgradeStatus, Upgradeable, UpgradeableError,
     VersionCompatibility,
 };
 

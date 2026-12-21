@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation, Trans } from "react-i18next";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -20,6 +20,7 @@ import {
   walletTransferSchemaWithBalance,
   type WalletTransferValues,
 } from "../../schemas/wallet";
+import { FormError } from "../common/FormError";
 import styles from "./SendXLMForm.module.css";
 import { formatXlm } from "../../utils/format";
 
@@ -30,6 +31,7 @@ interface ConfirmationData {
   destination: string;
   amount: string;
   memo: string;
+  memoType: "text" | "id";
 }
 
 export function SendXLMForm() {
@@ -45,6 +47,8 @@ export function SendXLMForm() {
   const [submitting, setSubmitting] = useState(false);
   const [successTx, setSuccessTx] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [memoType, setMemoType] = useState<"text" | "id">("text");
+  const [estimatedFee, setEstimatedFee] = useState(TRANSACTION_FEE_XLM);
 
   // Extend the base schema with a balance check that depends on the live
   // wallet balance, so it stays fresh whenever the account changes.
@@ -64,6 +68,7 @@ export function SendXLMForm() {
     handleSubmit,
     reset,
     formState: { errors },
+    watch,
   } = useForm<WalletTransferValues>({
     mode: "onBlur",
     reValidateMode: "onBlur",
@@ -72,16 +77,32 @@ export function SendXLMForm() {
       destination: "",
       amount: 0,
       memo: "",
+      memoType: "text",
     },
   });
+  const watchedAmount = watch("amount");
 
   const handleSendClick = (data: WalletTransferValues) => {
     setConfirmation({
       destination: data.destination.trim(),
       amount: data.amount.toString(),
       memo: data.memo?.trim() ?? "",
+      memoType: data.memoType,
     });
   };
+
+  useEffect(() => {
+    const timer = window.setTimeout(async () => {
+      try {
+        const server = new Horizon.Server(HORIZON_URL);
+        const baseFee = await server.fetchBaseFee();
+        setEstimatedFee(Number(baseFee) / 10_000_000);
+      } catch {
+        setEstimatedFee(TRANSACTION_FEE_XLM);
+      }
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [balance, watchedAmount]);
 
   const handleCancelConfirm = () => {
     setConfirmation(null);
@@ -104,7 +125,7 @@ export function SendXLMForm() {
 
     if (confirmation!.memo) {
       const memoText = confirmation!.memo;
-      txBuilder = txBuilder.addMemo(Memo.text(memoText.substring(0, 28)));
+      txBuilder = txBuilder.addMemo(confirmation!.memoType === "id" ? Memo.id(memoText) : Memo.text(memoText));
     }
 
     return txBuilder.setTimeout(30).build();
@@ -277,6 +298,19 @@ export function SendXLMForm() {
           <FormError id="memo-error" message={errors.memo?.message} className={styles.error} />
         </div>
 
+        <div className={styles.field}>
+          <label className={styles.label} htmlFor="send-memo-type">Memo type</label>
+          <select id="send-memo-type" className={styles.input} value={memoType} onChange={(event) => setMemoType(event.target.value as "text" | "id")}>
+            <option value="text">Text</option>
+            <option value="id">ID (digits only)</option>
+          </select>
+          <input type="hidden" {...register("memoType")} value={memoType} readOnly />
+        </div>
+
+        <p className={styles.helper} role="status">
+          Estimated fee: {formatXlm(estimatedFee, i18n.language)} XLM · Balance after send: {formatXlm(Math.max(0, (parseFloat(balance) || 0) - (Number(watchedAmount) || 0) - estimatedFee), i18n.language)} XLM
+        </p>
+
         <button
           id="btn-send-xlm"
           type="submit"
@@ -361,7 +395,7 @@ export function SendXLMForm() {
                   {t("wallet.send.fee", { defaultValue: "Network fee" })}
                 </span>
                 <span className={styles.confirmValue}>
-                  {formatXlm(TRANSACTION_FEE_XLM, i18n.language)} XLM
+                  {formatXlm(estimatedFee, i18n.language)} XLM
                 </span>
               </div>
               {confirmation.memo && (

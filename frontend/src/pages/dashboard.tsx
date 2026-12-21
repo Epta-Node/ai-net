@@ -2,6 +2,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate } from 'react-router-dom';
+import { getErrorMessage } from '../utils/apiErrors';
 import { useWallet } from '../hooks/useWallet';
 import { useNetworkStats, isNetworkStatsKey } from '../hooks/useNetworkStats';
 import { DashboardLayout } from '../components/dashboard/DashboardLayout';
@@ -9,7 +10,9 @@ import { KpiCard } from '../components/dashboard/KpiCard';
 import { NetworkHealthBadge } from '../components/dashboard/NetworkHealthBadge';
 import { RecentTasksTable } from '../components/dashboard/RecentTasksTable';
 import { AgentWatchdogPanel } from '../components/dashboard/AgentWatchdogPanel';
+import { NetworkGraph } from '../components/dashboard/NetworkGraph';
 import { DashboardPanel } from '../components/dashboard/DashboardPanel';
+import { LastUpdated } from '../components/offline/LastUpdated';
 import { useToast } from '../hooks/useToast';
 import {
   Skeleton,
@@ -78,7 +81,7 @@ export const DashboardPage: React.FC = () => {
       // i18n.t so the toast uses the current language without re-running the
       // effect on every language change.
       showToast(
-        i18n.t('page.dashboard.statsError', { error: error.message || String(error) }),
+        i18n.t('page.dashboard.statsError', { error: getErrorMessage(error, String(error)) }),
         'error'
       );
     }
@@ -161,6 +164,8 @@ export const DashboardPage: React.FC = () => {
       </DashboardPanel>
       {/* Agent heartbeat health (Issue #379) */}
       <AgentWatchdogPanel />
+      {/* Live agent network topology (Issue #1022) */}
+      <NetworkGraph />
     </DashboardLayout>
   );
 };

@@ -588,7 +588,10 @@ fn withdraw_bid_succeeds_during_bidding_phase() {
     assert!(client.try_withdraw_bid(&task_id, &bidder).is_ok());
 
     // Bid should be removed
-    assert_eq!(client.try_get_bid(&task_id, &bidder), Err(Ok(Error::NotFound)));
+    assert_eq!(
+        client.try_get_bid(&task_id, &bidder),
+        Err(Ok(Error::NotFound))
+    );
 
     // Auction bid count should be decremented
     let auction = client.get_auction(&task_id).unwrap();
@@ -612,7 +615,7 @@ fn withdraw_bid_fails_after_reveal() {
 
     // Advance to reveal phase
     env.ledger().set_timestamp(env.ledger().timestamp() + 3601);
-    
+
     // Reveal the bid
     client.reveal_bid(&task_id, &bidder, &price, &terms, &salt);
 

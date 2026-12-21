@@ -12,6 +12,25 @@ function normalizeDecimal(value: number): number {
   return Math.round(value * STROOP_FACTOR) / STROOP_FACTOR;
 }
 
+/**
+ * The payments table is named the same in every deployment but its amount
+ * column is not: the current schema stores stroops in `amountStroops`, while
+ * older/legacy fixtures use `amount`. Probe once per handle so the public
+ * stats endpoint works against both.
+ */
+const paymentAmountColumns = new WeakMap<DbClient, string>();
+
+function paymentAmountColumn(db: DbClient): string {
+  const cached = paymentAmountColumns.get(db);
+  if (cached) return cached;
+  const columns = db.prepare("PRAGMA table_info(payments)").all() as Array<{ name: string }>;
+  const column = columns.some((column) => column.name === "amountStroops")
+    ? '"amountStroops"'
+    : "amount";
+  paymentAmountColumns.set(db, column);
+  return column;
+}
+
 function truncateToHour(date: Date): Date {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), date.getUTCHours()));
 }
@@ -41,7 +60,8 @@ async function getTotalTasks(db: DbClient): Promise<number> {
 
 async function getTotalXLMTransacted(db: DbClient): Promise<number> {
   const result = db.prepare(
-    "SELECT COALESCE(SUM(amount), 0) AS amount FROM payments WHERE status = 'released'"
+    `SELECT COALESCE(SUM(CAST(${paymentAmountColumn(db)} AS REAL)), 0) AS amount
+       FROM payments WHERE status = 'released'`
   ).get() as { amount: string | number } | undefined;
   const rawAmount = Number(result?.amount ?? 0);
   return normalizeDecimal(rawAmount / STROOP_FACTOR);
@@ -71,7 +91,10 @@ async function getTasksHourlyCounts(db: DbClient, since: Date): Promise<Array<{ 
 
 async function getXLMHourlyTotals(db: DbClient, since: Date): Promise<Array<{ hour: string; value: number }>> {
   const rows = db.prepare(
-    "SELECT strftime('%Y-%m-%d %H:00:00Z', \"createdAt\") AS hour, COALESCE(SUM(amount), 0) AS sum FROM payments WHERE status = 'released' AND \"createdAt\" >= ? GROUP BY hour ORDER BY hour"
+    `SELECT strftime('%Y-%m-%d %H:00:00Z', "createdAt") AS hour,
+            COALESCE(SUM(CAST(${paymentAmountColumn(db)} AS REAL)), 0) AS sum
+       FROM payments WHERE status = 'released' AND "createdAt" >= ?
+      GROUP BY hour ORDER BY hour`
   ).all(since.toISOString()) as Array<{ hour: string; sum: string | number }>;
 
   return rows.map((row) => ({ hour: row.hour, value: normalizeDecimal(Number(row.sum ?? 0) / STROOP_FACTOR) }));
@@ -102,7 +125,10 @@ async function getTasksDailyCounts(db: DbClient, since: Date): Promise<Array<{ d
 
 async function getXLMDailyTotals(db: DbClient, since: Date): Promise<Array<{ day: string; value: number }>> {
   const rows = db.prepare(
-    "SELECT strftime('%Y-%m-%d', \"createdAt\") AS day, COALESCE(SUM(amount), 0) AS sum FROM payments WHERE status = 'released' AND \"createdAt\" >= ? GROUP BY day ORDER BY day"
+    `SELECT strftime('%Y-%m-%d', "createdAt") AS day,
+            COALESCE(SUM(CAST(${paymentAmountColumn(db)} AS REAL)), 0) AS sum
+       FROM payments WHERE status = 'released' AND "createdAt" >= ?
+      GROUP BY day ORDER BY day`
   ).all(since.toISOString()) as Array<{ day: string; sum: string | number }>;
   return rows.map((row) => ({ day: row.day + 'T00:00:00.000Z', value: normalizeDecimal(Number(row.sum ?? 0) / STROOP_FACTOR) }));
 }
@@ -114,6 +140,25 @@ async function getXLMDailyTotals(db: DbClient, since: Date): Promise<Array<{ day
  * a deployment predates migration 005 or the table was never created. One
  * schema probe per call is cheap next to the eight aggregate queries beside it.
  */
+/** Columns actually present in `task_costs` (older schemas have fewer). */
+const costColumnsCache = new WeakMap<DbClient, Set<string>>();
+
+function costColumns(db: DbClient): Set<string> {
+  const cached = costColumnsCache.get(db);
+  if (cached) return cached;
+  const columns = db.prepare("PRAGMA table_info(task_costs)").all() as Array<{ name: string }>;
+  const names = new Set(columns.map((column) => column.name));
+  costColumnsCache.set(db, names);
+  return names;
+}
+
+/** Sum a column only when this schema has it; otherwise report a stable zero. */
+function sumIfPresent(db: DbClient, column: string, alias: string): string {
+  return costColumns(db).has(column)
+    ? `COALESCE(SUM("${column}"), 0) AS ${alias}`
+    : `0 AS ${alias}`;
+}
+
 function costTablesExist(db: DbClient): boolean {
   const row = db
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'task_costs'")
@@ -153,15 +198,18 @@ const EMPTY_COST_TOTALS: Omit<CostTotalsSummary, 'costLast7d'> = {
 async function getCostTotals(db: DbClient): Promise<Omit<CostTotalsSummary, 'costLast7d'>> {
   if (!costTablesExist(db)) return EMPTY_COST_TOTALS;
 
+  const overBudget = costColumns(db).has("exceeded")
+    ? "COALESCE(SUM(CASE WHEN exceeded = 1 THEN 1 ELSE 0 END), 0) AS overBudgetTasks"
+    : "0 AS overBudgetTasks";
   const row = db.prepare(
     `SELECT
-       COUNT(*)                            AS tasks,
-       COALESCE(SUM(calls), 0)            AS calls,
-       COALESCE(SUM("promptTokens"), 0)   AS promptTokens,
-       COALESCE(SUM("completionTokens"), 0) AS completionTokens,
-       COALESCE(SUM("totalTokens"), 0)    AS totalTokens,
-       COALESCE(SUM("costUsd"), 0)         AS costUsd,
-       COALESCE(SUM(CASE WHEN exceeded = 1 THEN 1 ELSE 0 END), 0) AS overBudgetTasks
+       COUNT(*) AS tasks,
+       ${sumIfPresent(db, "calls", "calls")},
+       ${sumIfPresent(db, "promptTokens", "promptTokens")},
+       ${sumIfPresent(db, "completionTokens", "completionTokens")},
+       ${sumIfPresent(db, "totalTokens", "totalTokens")},
+       ${sumIfPresent(db, "costUsd", "costUsd")},
+       ${overBudget}
      FROM task_costs`
   ).get() as
     | {

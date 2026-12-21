@@ -31,7 +31,7 @@ import {
   getStreamConnectionCount,
   type TaskStreamOptions,
 } from './routes/stream';
-import { TaskStreamHub } from './routes/taskStreamHub';
+import { SSE_SHUTDOWN_DRAIN_TIMEOUT_MS, TaskStreamHub } from './routes/taskStreamHub';
 import { createTaskEventsSseHandler } from './routes/taskEventsSse';
 import type { DAGNode } from '../types/task';
 import { agentsRouter } from './routes/agents';
@@ -59,6 +59,9 @@ import { requestId } from './middleware/requestId';
 import { requestLogger } from './middleware/requestLogger';
 import { versioningMiddleware } from './middleware/versioning';
 import { timeoutBudget } from './middleware/timeoutBudget';
+import { securityHeadersMiddleware } from './middleware/securityHeaders';
+import { createBodySizeLimitMiddleware } from './middleware/bodySizeLimit';
+import { idempotencyMiddleware } from './middleware/idempotency';
 import { getOpenapiJson, getOpenapiYaml, openapiSpec, swaggerUiOptions } from './docs';
 import { createCostRouter } from './routes/costs';
 import { createAgentWatchdogRouter } from './routes/agentWatchdog';
@@ -66,6 +69,8 @@ import { createAgentWatchdog } from '../services/agentWatchdog';
 import { invalidateAgentsCache } from '../cache/invalidation';
 import { flushActiveCosts, setPricingOverrides } from '../services/budget';
 import { createAdminRouter, createAdminQueueRouter } from './routes/admin';
+import { createAdminAuthRouter } from './routes/adminAuth';
+import { adminQuotaRouter, walletQuotaRouter } from './routes/walletQuota';
 import { auditRouter } from './routes/audit';
 import { exportRouter } from './routes/export';
 import { idempotencyMiddleware } from './middleware/idempotency';
@@ -75,7 +80,8 @@ import { createVersionsRouter } from './routes/versions';
 import { createV1TasksRouter } from './routes/v1/tasks';
 import { createV2TasksRouter } from './routes/v2/tasks';
 import { createAuthRouter } from './routes/auth';
-import { createWebhooksRouter } from './routes/webhooks';
+import { auditRouter } from './routes/audit';
+import { exportRouter } from './routes/export';
 import { type AuthService } from '../services/auth';
 import { createLogger } from '../utils/logger';
 import { ValidationError, UnauthorizedError, NotFoundError, AppError } from '../errors';
@@ -171,22 +177,20 @@ export function createApp(opts: AppOptions = {}): {
   app.set('trust proxy', config.TRUST_PROXY);
   const trustProxy = app.get('trust proxy fn');
 
+  // Assign the request ID before parsers, CORS, or other middleware can send
+  // an early response, so every response carries the correlation header.
+  app.use(requestId);
+
   // The version header goes first so that every response carries it, including
   // the ones the body parser, CORS preflight and rate limiter answer (#922).
   app.use(versioningMiddleware);
   app.use(express.json());
-  app.use((_req, res, next) => {
-    if (config.NODE_ENV === 'production') {
-      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
-    }
-    next();
-  });
+  app.use(securityHeadersMiddleware);
   // Pass `app` so `Access-Control-Allow-Methods` is derived from the routes
   // that actually get registered below, rather than a hand-maintained list
   // (issue #659). The derivation is per-request, so the mount order here is
   // fine.
   app.use(createCorsMiddleware(app));
-  app.use(requestId);
   app.use(requestLogger);
   app.use(metricsMiddleware);
   // Rate limiting is an edge concern: the limiter itself is covered directly by
@@ -338,10 +342,15 @@ export function createApp(opts: AppOptions = {}): {
   // ── Idempotency middleware for state-mutating POST endpoints ────────────────
   app.post("/api/tasks", idempotencyMiddleware);
   app.post("/api/agents/register", idempotencyMiddleware);
-  app.post("/api/admin/dlq/:id/replay", idempotencyMiddleware);
+  app.post("/api/admin/dlq/:jobId/replay", idempotencyMiddleware);
 
   // ── Stats routes ───────────────────────────────────────────────────────────
   app.use('/api/stats', publicLimiter.middleware, createStatsRouter(getTaskDb(), dlq));
+
+  // ── Wallet quota routes (Issue #999) ───────────────────────────────────────
+  // `GET /api/wallet/:publicKey/quota` is public read-only introspection; the
+  // admin reset route keeps its own adminAuthMiddleware guard.
+  app.use('/api/wallet', publicLimiter.middleware, walletQuotaRouter);
 
   // Cost routes (Issue #390): /api/costs (operator rollup) and
   // /api/tasks/:id/cost (wallet-scoped, ownership-checked in the handler).
@@ -351,7 +360,8 @@ export function createApp(opts: AppOptions = {}): {
   app.use('/api', publicLimiter.middleware, createCostRouter());
 
   // ── Auth routes ────────────────────────────────────────────────────────────
-  app.use('/api/auth', createAuthRouter(opts.authService));
+  const bodySizeLimits = createBodySizeLimitMiddleware();
+  app.use('/api/auth', bodySizeLimits.auth, createAuthRouter(opts.authService));
 
   // ── Agent routes ───────────────────────────────────────────────────────────
   // Public reads use the public limiter; registration uses the stricter
@@ -379,7 +389,8 @@ export function createApp(opts: AppOptions = {}): {
   };
 
   function docsGateMiddleware(req: Request, res: Response, next: NextFunction) {
-    if (config.NODE_ENV === 'development') {
+    // Public in local development and under test; fail closed in production.
+    if (config.NODE_ENV !== 'production') {
       return next();
     }
 
@@ -392,7 +403,9 @@ export function createApp(opts: AppOptions = {}): {
 
     if (token) {
       try {
-        const payload = getAuthService().verifyAccessToken(token);
+        const payload = getAuthService().verifyAccessToken(token) as unknown as {
+          role?: string;
+        };
         if (payload?.role === 'admin') {
           isAuthorized = true;
         }
@@ -427,11 +440,10 @@ export function createApp(opts: AppOptions = {}): {
    *     operationId: getOpenapiJson
    *     description: >
    *       Serves the same OpenAPI 3.1.0 document that backs /api-docs, in
-   *       JSON form, for codegen and client tooling. Served only in development
-   *       or when authenticated with an admin token.
+   *       JSON form, for codegen and client tooling. Public in development,
+   *       gated behind admin auth in production.
    *     tags: [System]
-   *     security:
-   *       - AdminAuth: []
+   *     security: []
    *     responses:
    *       200:
    *         description: OpenAPI 3.1.0 specification
@@ -452,11 +464,10 @@ export function createApp(opts: AppOptions = {}): {
    *     operationId: getOpenapiYaml
    *     description: >
    *       The OpenAPI 3.1.0 document in YAML form. Semantically equivalent to
-   *       `GET /openapi.json`. Served only in development or when authenticated
-   *       with an admin token.
+   *       `GET /openapi.json`. Public in development, gated behind admin auth
+   *       in production.
    *     tags: [System]
-   *     security:
-   *       - AdminAuth: []
+   *     security: []
    *     responses:
    *       200:
    *         description: OpenAPI 3.1.0 specification (YAML)
@@ -484,19 +495,45 @@ export function createApp(opts: AppOptions = {}): {
   app.get('/api/tasks/:id/events', authedLimiter.middleware, taskEventsSseHandler);
   app.get('/api/tasks/:id/events/stream', authedLimiter.middleware, taskEventsSseHandler);
 
+  // Task export (#1005). Mounted ahead of the versioned dispatcher so it is
+  // reachable for `/api/tasks/:id/export`, and as a plain sub-router with a
+  // named `:id` route so router-walking tooling can see the path template.
+  app.use('/api/tasks', exportRouter);
+
   // The v1/v2 implementation is picked from the negotiated API version, so the
   // mount is a dispatcher function rather than a sub-router. That would make the
   // task routes invisible to router-walking tooling, so both implementations
   // are published on the returned handle for the OpenAPI parity test to
   // introspect. Semantics are unchanged: 1.x → v1, everything else → v2.
   app.use('/api/tasks', timeoutBudget('llm_submit', { methods: ['POST'] }));
-  app.use('/api/tasks', authedLimiter.middleware, (req, res, next) => {
+  app.use('/api/tasks', bodySizeLimits.taskPrompt, authedLimiter.middleware, (req, res, next) => {
     const apiVersion = res.locals.apiVersion || '1.0';
     if (apiVersion.startsWith('1.')) {
       return v1TasksRouter(req, res, next);
     }
     return v2TasksRouter(req, res, next);
   });
+
+  // ── Admin Ed25519 login handshake (Issue #1001) ────────────────────────────
+  // Mounted ahead of the guarded `/api/admin` router because these are the
+  // credential-acquisition endpoints: they must be reachable before a token
+  // exists. They are still rate limited like the rest of the admin surface.
+  app.use(
+    '/api/admin/auth',
+    timeoutBudget('admin'),
+    adminLimiter.middleware,
+    createAdminAuthRouter()
+  );
+
+  // ── Per-wallet quota administration (Issue #999) ───────────────────────────
+  // The router applies adminAuthMiddleware itself; mount it before the broad
+  // `/api/admin` router so the reset path cannot be shadowed.
+  app.use(
+    '/api/admin/quota',
+    timeoutBudget('admin'),
+    adminLimiter.middleware,
+    adminQuotaRouter
+  );
 
   // ── Admin Queue routes ─────────────────────────────────────────────────────
   app.use(
@@ -523,9 +560,6 @@ export function createApp(opts: AppOptions = {}): {
 
   // ── Audit log verify route — Issue #1004 ───────────────────────────────────
   app.use("/api/admin/audit", auditRouter);
-
-  // ── Task export routes — Issue #1005 ──────────────────────────────────────
-  app.use("/api/tasks/:id/export", exportRouter);
 
   // ── Payment reconciliation routes ──────────────────────────────────────────
   app.use(
@@ -575,14 +609,41 @@ export function createApp(opts: AppOptions = {}): {
   }));
 
   function close(callback?: () => void): void {
-    // Stop new claims, then keep database handles available until active jobs settle.
+    // Stop accepting HTTP requests and stream upgrades first. Publish the final
+    // task event before transport shutdown hooks send their close frames.
+    taskStreamHub.stopAccepting();
+    const activeStreamCount = taskStreamHub.activeSubscriberCount();
+    const activeTaskIds = taskStreamHub.activeTaskIds();
+    logger.info({ activeStreamCount }, 'closing live streams for server shutdown');
+    for (const taskId of activeTaskIds) {
+      eventBus.emit(taskId, {
+        type: 'server_shutdown',
+        taskId,
+        timestamp: new Date().toISOString(),
+        payload: { reason: 'server_shutdown' },
+      });
+    }
+
+    const serverClosed = new Promise<void>((resolve) => {
+      if (!httpServer.listening) {
+        resolve();
+        return;
+      }
+      httpServer.close(() => resolve());
+    });
+
+    // Stop new claims, then keep database handles available until active jobs
+    // settle. Streams drain concurrently so a long task cannot delay notices.
     const drainWorker = async () => {
       await jobWorker.stop(opts.jobWorkerStopTimeoutMs ?? 10_000);
       while (jobWorker.getActiveCount() > 0) {
         await new Promise((resolve) => setTimeout(resolve, 50));
       }
     };
-    drainWorker().finally(() => {
+    const streamDrain = taskStreamHub.shutdown(
+      Math.min(SSE_SHUTDOWN_DRAIN_TIMEOUT_MS, opts.jobWorkerStopTimeoutMs ?? 10_000),
+    );
+    Promise.all([drainWorker(), streamDrain]).finally(async () => {
       heartbeatService.stop();
       stopDlqRetention();
       // Stop the watchdog before the server goes away, and clear the cost flush
@@ -590,15 +651,6 @@ export function createApp(opts: AppOptions = {}): {
       watchdog.stop();
       metricsService.setWebSocketProbe(null);
       detachStream();
-      // Notify SSE clients (event: close) and give their streams up to 10s to
-      // drain before the HTTP server stops accepting/keeping connections (#901).
-      void taskStreamHub.shutdown().finally(() => {
-        if (httpServer.listening) {
-          httpServer.close(callback);
-        } else if (callback) {
-          callback();
-        }
-      });
       if (costFlushTimer) {
         clearInterval(costFlushTimer);
         try {
@@ -607,6 +659,8 @@ export function createApp(opts: AppOptions = {}): {
           logger.error({ err }, 'final cost flush failed');
         }
       }
+      await serverClosed;
+      callback?.();
     });
   }
 

@@ -1,0 +1,190 @@
+/* src/components/dashboard/NetworkGraph.module.css (Issue #1022) */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem 1.125rem;
+  border: 1px solid var(--panel-border, rgb(255 255 255 / 0.08));
+  border-radius: 0.75rem;
+  background: var(--surface-glass, rgb(255 255 255 / 0.02));
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.title {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.stream {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+
+.streamDot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--text-secondary);
+}
+
+.stream[data-status='connected'] .streamDot {
+  background: var(--accent-green);
+}
+
+.stream[data-status='connecting'] .streamDot {
+  background: var(--accent-cyan);
+}
+
+.canvas {
+  position: relative;
+  height: 28rem;
+  border-radius: 0.5rem;
+  background: var(--bg-primary);
+  overflow: hidden;
+}
+
+.message {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: 10rem;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.button {
+  padding: 0.375rem 0.75rem;
+  border: 1px solid var(--border-color);
+  border-radius: 0.375rem;
+  background: var(--bg-surface-alt);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.button:hover {
+  border-color: var(--accent-cyan);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+}
+
+/* ─── Nodes ─────────────────────────────────────────────────────────────── */
+
+.node {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem;
+  padding: 0.375rem;
+  border: 2px solid var(--node-color);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--node-color) 18%, var(--bg-surface));
+  color: var(--text-primary);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+.node:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 3px;
+}
+
+.node[data-active='false'] {
+  opacity: 0.45;
+  border-style: dashed;
+}
+
+.coordinator {
+  border-radius: 0.75rem;
+  border-color: var(--accent-cyan);
+  background: color-mix(in srgb, var(--accent-cyan) 15%, var(--bg-surface));
+  cursor: default;
+}
+
+.nodeName {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 0.625rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nodeCapability {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 0.5625rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.load {
+  position: absolute;
+  top: -0.375rem;
+  right: -0.375rem;
+  min-width: 1.125rem;
+  padding: 0 0.25rem;
+  border-radius: 999px;
+  background: var(--accent-cyan);
+  color: #0a0e14;
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 1.125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.load[data-load='0'] {
+  background: var(--bg-surface-alt);
+  color: var(--text-secondary);
+}
+
+/* Edges attach at the node centre so the radial layout reads cleanly. */
+.handle {
+  top: 50% !important;
+  left: 50% !important;
+  width: 1px !important;
+  height: 1px !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  border: 0 !important;
+  opacity: 0;
+  transform: translate(-50%, -50%) !important;
+}
+
+.edgeRunning path {
+  stroke: var(--accent-cyan) !important;
+  stroke-width: 2;
+}
+
+.edgeDone path {
+  stroke: var(--text-secondary) !important;
+  stroke-width: 1.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .edgeRunning path {
+    animation: none !important;
+  }
+}

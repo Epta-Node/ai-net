@@ -536,7 +536,9 @@ fn force_state(fixture: &Fixture, status: DisputeStatus, offset: i64) {
     }
     let deadline = dispute.voting_deadline;
     let contract_id = fixture.client.address.clone();
-    fixture.env.as_contract(&contract_id, || save_dispute(&fixture.env, &dispute));
+    fixture
+        .env
+        .as_contract(&contract_id, || save_dispute(&fixture.env, &dispute));
     fixture.env.ledger().with_mut(|ledger| {
         ledger.timestamp = (deadline as i64 + offset) as u64;
     });
@@ -608,7 +610,7 @@ fn slash_bond_partial_slashing_works() {
     let fixture = setup();
     file(&fixture);
     advance_to_voting(&fixture);
-    
+
     // Vote to support filer (agent loses)
     fixture.client.vote(
         &fixture.task_id,
@@ -625,26 +627,29 @@ fn slash_bond_partial_slashing_works() {
         &fixture.voters[2],
         &VoteSide::SupportAgent,
     );
-    
+
     // Advance past voting deadline
     fixture.env.ledger().with_mut(|ledger| {
         ledger.timestamp += VOTING_PHASE;
     });
-    
+
     // Tally votes - this should slash 50% automatically
     fixture.client.tally_votes(&fixture.task_id);
-    
+
     let dispute = fixture.client.get_dispute(fixture.task_id.clone()).unwrap();
     assert_eq!(dispute.status, DisputeStatus::AppealPending);
-    
+
     // Skip appeal window
     fixture.env.ledger().with_mut(|ledger| {
         ledger.timestamp += super::APPEAL_PHASE;
     });
-    
+
     // Finalize - this applies the 50% slash
-    assert!(fixture.client.try_finalize_dispute(fixture.task_id.clone()).is_ok());
-    
+    assert!(fixture
+        .client
+        .try_finalize_dispute(fixture.task_id.clone())
+        .is_ok());
+
     let dispute = fixture.client.get_dispute(fixture.task_id.clone()).unwrap();
     assert_eq!(dispute.status, DisputeStatus::Resolved);
     assert_eq!(dispute.bond_slashed, 50); // 50% of 100
@@ -655,7 +660,7 @@ fn slash_bond_full_slashing_works() {
     let fixture = setup();
     file(&fixture);
     advance_to_voting(&fixture);
-    
+
     // Vote to support filer
     fixture.client.vote(
         &fixture.task_id,
@@ -667,22 +672,22 @@ fn slash_bond_full_slashing_works() {
         &fixture.voters[1],
         &VoteSide::SupportFiler,
     );
-    
+
     // Advance past voting
     fixture.env.ledger().with_mut(|ledger| {
         ledger.timestamp += VOTING_PHASE;
     });
-    
+
     fixture.client.tally_votes(&fixture.task_id);
-    
+
     // Skip appeal
     fixture.env.ledger().with_mut(|ledger| {
         ledger.timestamp += super::APPEAL_PHASE;
     });
-    
+
     // Finalize (applies 50% slash)
     fixture.client.finalize_dispute(fixture.task_id.clone());
-    
+
     // Now manually slash the remaining 50% for severe violation
     let admin = Address::generate(&fixture.env);
     let result = fixture.client.slash_bond(
@@ -691,7 +696,7 @@ fn slash_bond_full_slashing_works() {
         &String::from_str(&fixture.env, "additional penalty for fraud"),
     );
     assert!(result.is_ok());
-    
+
     let dispute = fixture.client.get_dispute(fixture.task_id.clone()).unwrap();
     // Should be 50 (automatic) + 25 (50% of remaining 50) = 75
     assert!(dispute.bond_slashed >= 50);
@@ -701,7 +706,7 @@ fn slash_bond_full_slashing_works() {
 fn slash_bond_requires_admin() {
     let fixture = setup();
     file(&fixture);
-    
+
     let stranger = Address::generate(&fixture.env);
     let result = fixture.client.try_slash_bond(
         &fixture.task_id,
@@ -715,7 +720,7 @@ fn slash_bond_requires_admin() {
 fn slash_bond_fails_on_filed_dispute() {
     let fixture = setup();
     file(&fixture);
-    
+
     // Dispute is still in Filed status
     let result = fixture.client.try_slash_bond(
         &fixture.task_id,
@@ -730,7 +735,7 @@ fn slash_bond_rejects_invalid_percentage() {
     let fixture = setup();
     file(&fixture);
     advance_to_voting(&fixture);
-    
+
     // Try to slash more than 100%
     let result = fixture.client.try_slash_bond(
         &fixture.task_id,
@@ -745,7 +750,7 @@ fn slash_bond_emits_event() {
     let fixture = setup();
     file(&fixture);
     advance_to_voting(&fixture);
-    
+
     fixture.client.vote(
         &fixture.task_id,
         &fixture.voters[0],
@@ -756,20 +761,23 @@ fn slash_bond_emits_event() {
         &fixture.voters[1],
         &VoteSide::SupportFiler,
     );
-    
+
     fixture.env.ledger().with_mut(|ledger| {
         ledger.timestamp += VOTING_PHASE;
     });
-    
+
     fixture.client.tally_votes(&fixture.task_id);
-    
+
     fixture.env.ledger().with_mut(|ledger| {
         ledger.timestamp += super::APPEAL_PHASE;
     });
-    
+
     // Finalize should emit bond slash event
-    assert!(fixture.client.try_finalize_dispute(fixture.task_id.clone()).is_ok());
-    
+    assert!(fixture
+        .client
+        .try_finalize_dispute(fixture.task_id.clone())
+        .is_ok());
+
     // Events are automatically emitted - in a production test we'd verify via event logs
 }
 
@@ -778,7 +786,7 @@ fn slash_bond_supports_zero_percentage() {
     let fixture = setup();
     file(&fixture);
     advance_to_voting(&fixture);
-    
+
     // 0% slash should succeed but do nothing
     let result = fixture.client.slash_bond(
         &fixture.task_id,

@@ -60,7 +60,51 @@ function walletHeader(req: Request): string {
 
 // ── Route ─────────────────────────────────────────────────────────────────────
 
-exportRouter.get("/", (req: Request, res: Response) => {
+/**
+ * @openapi
+ * /api/tasks/{id}/export:
+ *   get:
+ *     summary: Export a completed task as JSON or PDF
+ *     operationId: exportTask
+ *     description: >
+ *       Streams the full task record as a downloadable attachment. `format=json`
+ *       returns a deterministic, key-sorted JSON document; `format=pdf` renders a
+ *       cover page, one section per DAG node and the payment ledger.
+ *     tags: [Tasks]
+ *     security:
+ *       - WalletAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *         description: Task ID to export
+ *       - in: query
+ *         name: format
+ *         schema: { type: string, enum: [json, pdf], default: json }
+ *         description: Export format
+ *     responses:
+ *       200:
+ *         description: Task export attachment
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: string
+ *               format: binary
+ *           application/pdf:
+ *             schema:
+ *               type: string
+ *               format: binary
+ *       400:
+ *         description: Unsupported format
+ *       403:
+ *         description: Requesting wallet does not own the task
+ *       404:
+ *         description: Task not found
+ *       422:
+ *         description: Task is not completed yet
+ */
+exportRouter.get("/:id/export", (req: Request, res: Response) => {
   const { id } = req.params;
   const format = (req.query.format as string | undefined) ?? "json";
 

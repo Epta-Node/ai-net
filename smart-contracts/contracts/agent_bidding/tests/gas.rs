@@ -73,7 +73,7 @@ fn finalize_auction_with_1_bidder() {
     let client = agent_bidding::AgentBiddingContractClient::new(&env, &id);
     let creator = Address::generate(&env);
     let task = Symbol::new(&env, "gas_1bid");
-    
+
     client.create_auction(
         &creator,
         &task,
@@ -96,19 +96,19 @@ fn finalize_auction_with_1_bidder() {
 
     // Advance to reveal phase
     env.ledger().with_mut(|ledger| ledger.timestamp += 60);
-    
+
     // Reveal the bid
     client.reveal_bid(&task, &bidder, &price, &terms, &salt);
-    
+
     // Advance past reveal deadline
     env.ledger().with_mut(|ledger| ledger.timestamp += 600);
-    
+
     // Measure gas for finalization
     env.cost_estimate().budget().reset_tracker();
     client.reveal_bids(&Address::generate(&env), &task);
     let actual = env.cost_estimate().budget().cpu_instruction_cost();
     let estimate = client.estimate_gas(&Symbol::new(&env, "finalize"), &1);
-    
+
     std::println!("finalize_auction (1 bidder): estimate={estimate}, actual={actual}");
     assert_within_twenty_percent(estimate, actual);
 }
@@ -122,7 +122,7 @@ fn finalize_auction_with_10_bidders() {
     let client = agent_bidding::AgentBiddingContractClient::new(&env, &id);
     let creator = Address::generate(&env);
     let task = Symbol::new(&env, "gas_10bids");
-    
+
     client.create_auction(
         &creator,
         &task,
@@ -151,22 +151,22 @@ fn finalize_auction_with_10_bidders() {
 
     // Advance to reveal phase
     env.ledger().with_mut(|ledger| ledger.timestamp += 60);
-    
+
     // Reveal all bids
     for (bidder, price, salt) in bidders.iter() {
         let terms = String::from_str(&env, "terms");
         client.reveal_bid(&task, bidder, price, &terms, salt);
     }
-    
+
     // Advance past reveal deadline
     env.ledger().with_mut(|ledger| ledger.timestamp += 600);
-    
+
     // Measure gas for finalization
     env.cost_estimate().budget().reset_tracker();
     client.reveal_bids(&Address::generate(&env), &task);
     let actual = env.cost_estimate().budget().cpu_instruction_cost();
     let estimate = client.estimate_gas(&Symbol::new(&env, "finalize"), &10);
-    
+
     std::println!("finalize_auction (10 bidders): estimate={estimate}, actual={actual}");
     assert_within_twenty_percent(estimate, actual);
 }
@@ -180,7 +180,7 @@ fn finalize_auction_with_50_bidders() {
     let client = agent_bidding::AgentBiddingContractClient::new(&env, &id);
     let creator = Address::generate(&env);
     let task = Symbol::new(&env, "gas_50bids");
-    
+
     client.create_auction(
         &creator,
         &task,
@@ -211,22 +211,22 @@ fn finalize_auction_with_50_bidders() {
 
     // Advance to reveal phase
     env.ledger().with_mut(|ledger| ledger.timestamp += 60);
-    
+
     // Reveal all bids
     for (bidder, price, salt) in bidders.iter() {
         let terms = String::from_str(&env, "terms");
         client.reveal_bid(&task, bidder, price, &terms, salt);
     }
-    
+
     // Advance past reveal deadline
     env.ledger().with_mut(|ledger| ledger.timestamp += 600);
-    
+
     // Measure gas for finalization
     env.cost_estimate().budget().reset_tracker();
     client.reveal_bids(&Address::generate(&env), &task);
     let actual = env.cost_estimate().budget().cpu_instruction_cost();
     let estimate = client.estimate_gas(&Symbol::new(&env, "finalize"), &50);
-    
+
     std::println!("finalize_auction (50 bidders): estimate={estimate}, actual={actual}");
     assert_within_twenty_percent(estimate, actual);
 }

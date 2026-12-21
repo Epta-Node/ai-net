@@ -127,3 +127,14 @@ pub struct MigrationCompleteEvent {
     /// Item count declared in the migration plan (an estimate, not a count).
     pub estimated_items: u32,
 }
+
+/// Compatibility event name requested by upgrade tooling (#1029).
+/// Mirrors UpgradeAppliedEvent payload.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ContractUpgraded {
+    pub contract_id: String,
+    pub old_version: String,
+    pub new_version: String,
+    pub timestamp: u64,
+}

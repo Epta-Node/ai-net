@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { VitePWA } from 'vite-plugin-pwa';
 import { rmSync } from 'node:fs';
 import path from 'path';
 
@@ -63,6 +64,26 @@ const VENDOR_GROUPS: Array<[string, (pkg: string) => boolean]> = [
 export default defineConfig({
   plugins: [
     react(),
+    // Offline mode (#1023). The worker precaches the built app shell so the
+    // SPA loads without a network. API responses are deliberately *not* cached
+    // here: the app keeps them in IndexedDB (src/services/offlineCache.ts), so
+    // it can show how stale they are. Registration happens in src/main.tsx,
+    // in production builds only.
+    VitePWA({
+      registerType: 'autoUpdate',
+      injectRegister: false,
+      // public/manifest.json is already linked from index.html.
+      manifest: false,
+      devOptions: { enabled: false },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+        globIgnores: ['**/mockServiceWorker.js'],
+        navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/api\//],
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        cleanupOutdatedCaches: true,
+      },
+    }),
     {
       name: 'exclude-mock-service-worker',
       apply: 'build',

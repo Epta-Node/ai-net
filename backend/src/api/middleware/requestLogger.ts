@@ -75,9 +75,9 @@ export function requestLogger(req: Request, res: Response, next: NextFunction): 
       // Slow requests (>10s) are flagged at warn level so they can be alerted
       // on independently from the normal info-level request logs.
       if (durationMs > 10000) {
-        createLogger().warn({ ...fields, slow: true }, "request completed");
+        (res.locals.logger ?? createLogger()).warn({ ...fields, slow: true }, "request completed");
       } else {
-        createLogger().info(fields, "request completed");
+        (res.locals.logger ?? createLogger()).info(fields, "request completed");
       }
     });
 

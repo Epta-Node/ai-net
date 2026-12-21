@@ -78,7 +78,7 @@ jobs:
         run: npm run lint
 
       - name: Validate .env.example matches config schema
-        run: npm run validate:env
+        run: npm run check:env
 
       - name: Type-check and build
         run: npm run build
@@ -149,6 +149,9 @@ jobs:
 
       - name: Type-check and build
         run: npm run build
+
+      - name: Enforce frontend bundle size budgets
+        run: npm run size
 
       - name: Unit tests & coverage (vitest)
         run: npm run test:coverage
@@ -334,7 +337,7 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Cargo clippy
-        run: cargo clippy --locked -p error-resolver -p error-registry -p agent_registry -p agent-bidding -p upgrade-manager -p agent-marketplace -p task-store -p dispute-resolution -p oracle-manager -p agent-governance --all-targets -- -D warnings
+        run: cargo clippy --locked -p error-resolver -p error-registry -p agent_registry -p agent-bidding -p upgrade-manager -p agent-marketplace -p task-store -p dispute-resolution -p oracle-manager -p agent-governance -p reputation -p staking -p dispute --all-targets -- -D warnings
 
       # `--locked` keeps CI on the workspace lockfile resolution, which pins
       # ed25519-dalek to a version compatible with current stable Rust.

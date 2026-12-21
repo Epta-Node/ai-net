@@ -3,6 +3,7 @@ import { createLogger } from "../../utils/logger";
 import { AppError, QuotaExceededError } from "../../errors";
 import { getConfig } from "../../config";
 import { HTTP_STATUS_FOR_CODE, type ErrorCode } from "../../errors/ErrorCode";
+import { tooManyRequests } from "./tooManyRequests";
 
 const isProduction = process.env.NODE_ENV === "production";
 
@@ -120,7 +121,7 @@ export function errorHandler(
   const requestId = (res.locals.requestId as string | undefined) ?? "unknown";
   const path = req.path;
 
-  const log = createLogger({
+  const log = res.locals.logger ?? createLogger({
     ...(res.locals.logContext as Record<string, unknown> | undefined),
     requestId,
     traceId: correlationId,
@@ -148,19 +149,6 @@ export function errorHandler(
       log.warn(logPayload, "operational error");
     }
 
-    // 429s that know when their budget resets advertise it, so an automated
-    // client can back off until then instead of hammering a closed window.
-    const retryAfterSeconds =
-      err instanceof QuotaExceededError
-        ? err.retryAfterSeconds
-        : typeof (err.details as { retryAfterSeconds?: unknown } | undefined)
-            ?.retryAfterSeconds === "number"
-          ? ((err.details as { retryAfterSeconds: number }).retryAfterSeconds)
-          : undefined;
-    if (err.statusCode === 429 && retryAfterSeconds !== undefined) {
-      res.setHeader("Retry-After", String(Math.max(0, Math.ceil(retryAfterSeconds))));
-    }
-
     const body = buildErrorEnvelope({
       code: err.code,
       message: err.message,
@@ -172,6 +160,18 @@ export function errorHandler(
       // code/message contract and nothing else.
       details: isProduction ? undefined : err.details,
     });
+
+    if (statusCode === 429) {
+      // A 429 without Retry-After forces clients to blind-retry. Errors that
+      // know their reset time advertise it; the rest still get a positive,
+      // bounded default from the shared helper.
+      const retryAfterSeconds =
+        err instanceof QuotaExceededError
+          ? err.retryAfterSeconds
+          : (err.details as { retryAfterSeconds?: unknown } | undefined)?.retryAfterSeconds;
+      tooManyRequests(res, retryAfterSeconds, { body });
+      return;
+    }
 
     res.status(err.statusCode).json(body);
     return;
@@ -210,6 +210,13 @@ export function errorHandler(
     requestId,
     stack: isDevelopment && err instanceof Error ? err.stack : undefined,
   });
+
+  if (statusCode === 429) {
+    tooManyRequests(res, (err as { details?: { retryAfterSeconds?: unknown } })?.details?.retryAfterSeconds, {
+      body,
+    });
+    return;
+  }
 
   res.status(statusCode).json(body);
 }

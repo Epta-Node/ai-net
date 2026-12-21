@@ -1,3 +1,4 @@
+import { getErrorMessage } from '../../utils/apiErrors';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatTime } from '../../utils/format';
@@ -46,7 +47,7 @@ export const AgentWatchdogPanel: React.FC = () => {
       setQuarantined(quarantineData);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(getErrorMessage(err, String(err)));
     } finally {
       setLoading(false);
     }
