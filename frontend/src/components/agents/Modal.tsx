@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useFocusTrap } from '../../hooks/useFocusTrap'
@@ -19,6 +19,17 @@ interface ModalProps {
 export function Modal({ open, onClose, title, children, closeOnBackdrop = true, 'data-testid': dataTestId }: ModalProps) {
   const { t } = useTranslation()
   const dialogRef = useFocusTrap<HTMLDivElement>(open)
+  // #1149: remember the element that opened the modal so focus returns to it on
+  // every close path — Escape, backdrop click and programmatic cancel alike.
+  const openerRef = useRef<Element | null>(null)
+  useEffect(() => {
+    if (!open) return
+    openerRef.current = document.activeElement
+    return () => {
+      const opener = openerRef.current
+      if (opener instanceof HTMLElement) opener.focus()
+    }
+  }, [open])
 
   useEffect(() => {
     if (!open) return

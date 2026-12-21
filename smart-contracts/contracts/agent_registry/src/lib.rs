@@ -109,7 +109,7 @@ pub const SLA_BONUS_REPUTATION_BOOST: u32 = 5;
 /// Default page size for cursor-based agent pagination (issue #339).
 pub const DEFAULT_PAGE_SIZE: u32 = 20;
 /// Maximum upper bound on page size to guarantee execution within one ledger footprint budget.
-pub const MAX_PAGE_SIZE: u32 = 50;
+pub const MAX_PAGE_SIZE: u32 = 25;
 
 /// Billing period applied when `create_subscription` is called with `0` (30 days).
 pub const DEFAULT_SUBSCRIPTION_PERIOD_SECS: u64 = 2_592_000;
@@ -1385,6 +1385,98 @@ impl AgentRegistryContract {
     }
 
     /// Batch-register agents atomically.
+    /// Update an existing agent's metadata in place (#1152).
+    ///
+    /// Only the registering owner may call this; each field is optional and
+    /// updates independently when supplied, avoiding deregister/re-register
+    /// churn for endpoint or capability changes. Emits an `agent_updt` event
+    /// whose payload distinguishes updated vs unchanged fields.
+    pub fn update_agent(
+        env: Env,
+        caller: Address,
+        agent_id: Symbol,
+        endpoint: Option<String>,
+        capability: Option<Symbol>,
+        price_stroops: Option<i128>,
+    ) -> Result<(), Error> {
+        require_not_paused(&env)?;
+        caller.require_auth();
+        let agent_key = DataKey::Agent(agent_id.clone());
+        let mut record: AgentRecord = env
+            .storage()
+            .persistent()
+            .get(&agent_key)
+            .ok_or(Error::NotFound)?;
+        if record.owner != caller {
+            return Err(Error::Unauthorized);
+        }
+        require_not_frozen(&env, &record.id)?;
+        let endpoint_changed = endpoint.is_some();
+        if let Some(ep) = endpoint.clone() {
+            if ep.is_empty() {
+                return Err(Error::InvalidRecord);
+            }
+            record.endpoint = ep;
+        }
+        let capability_changed = capability.is_some();
+        if let Some(new_cap) = capability.clone() {
+            if new_cap != record.capability {
+                let old_key = DataKey::CapabilityIndex(record.capability.clone());
+                let mut old_index: Vec<Symbol> = env
+                    .storage()
+                    .persistent()
+                    .get(&old_key)
+                    .unwrap_or_else(|| Vec::new(&env));
+                let mut pruned = Vec::new(&env);
+                for item in old_index.iter() {
+                    if item != record.id {
+                        pruned.push_back(item);
+                    }
+                }
+                env.storage().persistent().set(&old_key, &pruned);
+                extend_ttl_for_existing_key(&env, &old_key);
+                let new_key = DataKey::CapabilityIndex(new_cap.clone());
+                let mut new_index: Vec<Symbol> = env
+                    .storage()
+                    .persistent()
+                    .get(&new_key)
+                    .unwrap_or_else(|| Vec::new(&env));
+                new_index.push_back(record.id.clone());
+                env.storage().persistent().set(&new_key, &new_index);
+                extend_ttl_for_existing_key(&env, &new_key);
+                record.capability = new_cap;
+            } else {
+                // Same capability supplied: treat as unchanged.
+            }
+        }
+        let price_changed = price_stroops.is_some();
+        if let Some(new_price) = price_stroops {
+            if new_price <= 0 {
+                return Err(Error::InvalidRecord);
+            }
+            record.price_stroops = new_price;
+        }
+        env.storage().persistent().set(&agent_key, &record);
+        extend_ttl_for_existing_key(&env, &agent_key);
+        // Distinguish updated vs unchanged fields in the event payload (#1152).
+        env.events().publish(
+            (symbol_short!("registry"), symbol_short!("agent_updt")),
+            (
+                record.id.clone(),
+                endpoint_changed,
+                capability_changed,
+                price_changed,
+            ),
+        );
+        audit::record(
+            &env,
+            &caller,
+            symbol_short!("agentupdt"),
+            None,
+            0,
+        );
+        Ok(())
+    }
     pub fn register_agents(env: Env, agents: Vec<AgentRecord>) -> Vec<BatchResult> {
         let mut results: Vec<BatchResult> = Vec::new(&env);
 

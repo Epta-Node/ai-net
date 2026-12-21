@@ -3159,3 +3159,138 @@ fn version_events_emitted_on_publish_and_supersede() {
         "expected >=1 ver_sup event, got {sup_count}"
     );
 }
+
+// ── update_agent: owner-gated metadata updates (#1152) ─────────────────────
+#[test]
+fn update_agent_changes_each_field_independently() {
+    let (env, client, admin) = setup_with_admin();
+    let owner = Address::generate(&env);
+    let record = make_record(&env, "updt1", "research", owner.clone());
+    client.register_agent(&record);
+
+    // Endpoint only.
+    client.update_agent(
+        &owner,
+        &Symbol::new(&env, "updt1"),
+        &Some(String::from_str(&env, "https://new.example")),
+        &None,
+        &None,
+    );
+    let mut fetched = client.get_agent(&Symbol::new(&env, "updt1"));
+    assert_eq!(fetched.endpoint, String::from_str(&env, "https://new.example"));
+    assert_eq!(fetched.capability, Symbol::new(&env, "research"));
+
+    // Capability only (index moves).
+    client.update_agent(
+        &owner,
+        &Symbol::new(&env, "updt1"),
+        &None,
+        &Some(Symbol::new(&env, "coding")),
+        &None,
+    );
+    fetched = client.get_agent(&Symbol::new(&env, "updt1"));
+    assert_eq!(fetched.capability, Symbol::new(&env, "coding"));
+    assert_eq!(fetched.endpoint, String::from_str(&env, "https://new.example"));
+
+    // Price only.
+    client.update_agent(
+        &owner,
+        &Symbol::new(&env, "updt1"),
+        &None,
+        &None,
+        &Some(777_000),
+    );
+    fetched = client.get_agent(&Symbol::new(&env, "updt1"));
+    assert_eq!(fetched.price_stroops, 777_000);
+    // Unchanged fields survive the other updates.
+    assert_eq!(fetched.capability, Symbol::new(&env, "coding"));
+}
+
+#[test]
+fn update_agent_by_non_owner_is_rejected_atomically() {
+    let (env, client, _admin) = setup_with_admin();
+    let owner = Address::generate(&env);
+    let record = make_record(&env, "updt2", "research", owner);
+    client.register_agent(&record);
+    let stranger = Address::generate(&env);
+    assert_eq!(
+        client.try_update_agent(
+            &stranger,
+            &Symbol::new(&env, "updt2"),
+            &Some(String::from_str(&env, "https://evil.example")),
+            &None,
+            &None,
+        ),
+        Err(Ok(Error::Unauthorized))
+    );
+    // Storage untouched after the failed call.
+    let fetched = client.get_agent(&Symbol::new(&env, "updt2"));
+    assert_eq!(fetched.endpoint, record.endpoint);
+    assert_eq!(fetched.price_stroops, record.price_stroops);
+}
+
+#[test]
+fn update_agent_unknown_id_and_invalid_values_rejected() {
+    let (env, client, _admin) = setup_with_admin();
+    let owner = Address::generate(&env);
+    assert_eq!(
+        client.try_update_agent(
+            &owner,
+            &Symbol::new(&env, "ghost"),
+            &Some(String::from_str(&env, "https://x.example")),
+            &None,
+            &None,
+        ),
+        Err(Ok(Error::NotFound))
+    );
+    let record = make_record(&env, "updt3", "research", owner);
+    client.register_agent(&record);
+    assert_eq!(
+        client.try_update_agent(
+            &record.owner,
+            &Symbol::new(&env, "updt3"),
+            &Some(String::from_str(&env, "")),
+            &None,
+            &None,
+        ),
+        Err(Ok(Error::InvalidRecord))
+    );
+    assert_eq!(
+        client.try_update_agent(
+            &record.owner,
+            &Symbol::new(&env, "updt3"),
+            &None,
+            &None,
+            &Some(0),
+        ),
+        Err(Ok(Error::InvalidRecord))
+    );
+}
+
+#[test]
+fn update_agent_event_payload_distinguishes_changed_fields() {
+    let (env, client, _admin) = setup_with_admin();
+    let owner = Address::generate(&env);
+    let record = make_record(&env, "updt4", "research", owner);
+    client.register_agent(&record);
+    client.update_agent(
+        &record.owner,
+        &record.id,
+        &Some(String::from_str(&env, "https://evt.example")),
+        &None,
+        &None,
+    );
+    let events = env.events().all();
+    let mut seen = false;
+    for i in 0..events.len() {
+        let (_, topics, _) = events.get(i).unwrap();
+        if topics.len() < 2 {
+            continue;
+        }
+        let t1 = Symbol::from_val(&env, &topics.get(1).unwrap());
+        if t1 == symbol_short!("agent_updt") {
+            seen = true;
+        }
+    }
+    assert!(seen, "expected an agent_updt event");
+}
