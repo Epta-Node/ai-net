@@ -30,7 +30,8 @@ function AgentsPage() {
   const { agents, loading, error, refetch, fetching, isFirstPage, hasNextPage, nextCursor } = useAgentRegistry({ cursor: searchParams.get('cursor') ?? undefined })
   const [selected, setSelected] = useState<AgentRecord | null>(null)
 
-  // Filter/sort state is derived from the URL so views are shareable.
+  const { selectedIds, toggleSelection, selectAll, clearSelection } = useRowSelection(agents, (a) => a.id)
+
   const filters = useMemo(
     () => filtersFromSearchParams(searchParams),
     [searchParams]
@@ -123,6 +124,8 @@ function AgentsPage() {
             onChange={updateFilters}
             onReset={resetFilters}
             onRefresh={refetch}
+            selectedCount={selectedIds.size}
+            onClearSelection={clearSelection}
           />
 
           {visibleAgents.length === 0 ? (

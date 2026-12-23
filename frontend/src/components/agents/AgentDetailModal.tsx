@@ -15,6 +15,7 @@ const STELLAR_EXPLORER = 'https://stellar.expert/explorer/testnet'
 interface AgentDetailModalProps {
   agent: AgentRecord | null
   onClose: () => void
+  inline?: boolean
 }
 
 export function AgentDetailModal({ agent, onClose }: AgentDetailModalProps) {
@@ -62,6 +63,7 @@ export function AgentDetailModal({ agent, onClose }: AgentDetailModalProps) {
             </dd>
           </div>
 
+        {agent.endpoint && (
           <div className={styles.fieldWide}>
             <dt>{t('common.capabilities')}</dt>
             <dd className={styles.pills}>
@@ -76,6 +78,30 @@ export function AgentDetailModal({ agent, onClose }: AgentDetailModalProps) {
               )}
             </dd>
           </div>
+        )}
+
+        <div className={styles.fieldWide}>
+          <dt>Registration Transaction</dt>
+          <dd>
+            {agent.registrationTxHash ? (
+              <a
+                className={styles.txLink}
+                href={`${STELLAR_EXPLORER}/tx/${agent.registrationTxHash}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="registration-tx-link"
+              >
+                <span className={styles.mono}>{agent.registrationTxHash}</span>
+                <ExternalLink size={14} aria-hidden="true" />
+              </a>
+            ) : (
+              <span className={styles.value}>Not available</span>
+            )}
+          </dd>
+        </div>
+      </dl>
+    </div>
+  )
 
           {agent.endpoint && (
             <div className={styles.fieldWide}>

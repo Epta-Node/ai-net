@@ -182,7 +182,7 @@ export function filtersToSearchParams(filters: AgentFilters): Record<string, str
   }
   if (filters.sortKey) {
     params.sort = filters.sortKey
-    params.dir = filters.sortDir
+    params.order = filters.sortDir
   }
 
   return params
