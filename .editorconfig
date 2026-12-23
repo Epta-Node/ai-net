@@ -1,0 +1,22 @@
+# EditorConfig: https://editorconfig.org
+# Keeps basic formatting consistent across editors. Aligned with .prettierrc
+# (tabWidth: 2) and rustfmt defaults for the Soroban contracts.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 2
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+# Markdown uses two trailing spaces for hard line breaks; Prettier preserves them.
+[*.md]
+trim_trailing_whitespace = false
+
+[*.{rs,toml}]
+indent_size = 4
+
+[Makefile]
+indent_style = tab
