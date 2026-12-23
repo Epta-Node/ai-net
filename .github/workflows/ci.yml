@@ -377,6 +377,9 @@ jobs:
       - name: Validate event topic convention
         run: node scripts/check-events.mjs
 
+      - name: Validate deployment manifests
+        run: npm run check:manifests
+
       - name: Regenerate TypeScript clients and check drift
         run: |
           npm run codegen

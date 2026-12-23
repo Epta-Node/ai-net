@@ -24,7 +24,8 @@
     "deploy:testnet": "node --experimental-strip-types scripts/deploy-pipeline.ts",
     "gas:estimate": "node --experimental-strip-types scripts/gas-estimate.ts",
     "gas:check": "node scripts/check-gas-baselines.mjs gas-report.txt",
-    "gas:update": "node scripts/check-gas-baselines.mjs gas-report.txt --update"
+    "gas:update": "node scripts/check-gas-baselines.mjs gas-report.txt --update",
+    "check:manifests": "node scripts/check-manifests.mjs"
   },
   "keywords": [
     "stellar",
