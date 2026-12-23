@@ -16,6 +16,7 @@
     "lint": "eslint src --ext .ts",
     "codegen": "node scripts/codegen.mjs",
     "codegen:check": "node scripts/codegen.mjs && git diff --exit-code -- src/generated",
+    "docs:contracts": "node scripts/docs-contracts.mjs",
     "migration:dry-run": "node scripts/migration-dry-run.mjs",
     "migration:estimate": "ts-node scripts/estimate-migration.ts",
     "audit:auth": "node scripts/auth-audit.mjs",
