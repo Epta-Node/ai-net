@@ -1,0 +1,16 @@
+{
+  "api": {
+    "POST /api/tasks": { "throughputRps": 100, "p95LatencyMs": 200 },
+    "POST /api/tasks (sequential)": { "p50LatencyMs": 150, "p95LatencyMs": 250 },
+    "GET /api/agents": { "throughputRps": 100, "p95LatencyMs": 100 },
+    "GET /api/tasks/:id": { "throughputRps": 100, "p95LatencyMs": 100 }
+  },
+  "queue": {
+    "enqueue100DurationMs": 30000,
+    "dlq20DurationMs": 5000
+  },
+  "database": {
+    "listAgentsP99Ms": 10,
+    "getTaskP99Ms": 5
+  }
+}

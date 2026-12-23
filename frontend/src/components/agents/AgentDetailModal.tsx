@@ -1,9 +1,14 @@
-import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ExternalLink, X } from 'lucide-react'
+import { BarChart3, ExternalLink } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import type { AgentRecord } from '../../types/api'
 import { ReputationStars } from './ReputationStars'
+import { AgentReputationTrend } from './AgentReputationTrend'
+import { StatusChip } from '../common/StatusChip'
+import { useAgentReputation } from '../../hooks/useAgentReputation'
+import { formatDecimal } from '../../utils/format'
 import styles from './AgentDetailModal.module.css'
+import { Modal } from './Modal'
 
 const STELLAR_EXPLORER = 'https://stellar.expert/explorer/testnet'
 
@@ -14,63 +19,41 @@ interface AgentDetailModalProps {
 }
 
 export function AgentDetailModal({ agent, onClose }: AgentDetailModalProps) {
-  const { t } = useTranslation()
-
-  useEffect(() => {
-    if (!agent || inline) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [agent, onClose, inline])
+  const { t, i18n } = useTranslation()
+  // Fetch reputation history for this agent (Issue #629)
+  const { data: reputation } = useAgentReputation(agent?.id ?? '')
 
   if (!agent) return null
 
-  const content = (
-    <div
-      className={styles.overlay}
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label={t('a11y.detailsFor', { name: agent.name })}
+  return (
+    <Modal
+      open={!!agent}
+      onClose={onClose}
+      title={agent ? t('a11y.detailsFor', { name: agent.name }) : ''}
+      data-testid="agent-detail-modal"
     >
-      <header className={styles.header}>
-        <div>
-          <h2 className={styles.title}>{agent.name}</h2>
-          <code className={styles.id} title={agent.id}>
-            {agent.id}
-          </code>
-        </div>
-        {!inline && (
-          <button
-            type="button"
-            className={styles.closeButton}
-            onClick={onClose}
-            aria-label={t('common.close')}
-          >
-            <X size={18} />
-          </button>
-        )}
-      </header>
+      {agent && (
+        <>
+          <div className={styles.header}>
+            <div>
+              <h2 className={styles.title}>{agent.name}</h2>
+              <code className={styles.id} title={agent.id}>
+                {agent.id}
+              </code>
+            </div>
+          </div>
 
-        <dl className={styles.grid}>
+          <dl className={styles.grid}>
           <div className={styles.field}>
             <dt>{t('common.status')}</dt>
             <dd>
-              <span
-                className={`${styles.status} ${
-                  agent.status === 'active' ? styles.statusActive : styles.statusInactive
-                }`}
-              >
-                {t(`agent.status.${agent.status}`, { defaultValue: agent.status })}
-              </span>
+              <StatusChip status={agent.status} />
             </dd>
           </div>
 
           <div className={styles.field}>
             <dt>{t('common.price')}</dt>
-            <dd className={styles.value}>{agent.price.toFixed(2)} XLM</dd>
+            <dd className={styles.value}>{formatDecimal(agent.price, i18n.language, 2)} XLM</dd>
           </div>
 
           <div className={styles.field}>
@@ -146,8 +129,31 @@ export function AgentDetailModal({ agent, onClose }: AgentDetailModalProps) {
               )}
             </dd>
           </div>
-        </dl>
-      </div>
-    </div>
+
+          <div className={styles.fieldWide}>
+            <dt>{t('agent.modal.lastSeen')}</dt>
+            <dd className={styles.mono}>
+              {agent.lastSeenAt ?? t('common.notAvailable')}
+            </dd>
+          </div>
+          </dl>
+
+          <Link
+            className={styles.txLink}
+            to={`/agents/${encodeURIComponent(agent.id)}/analytics`}
+            data-testid="agent-analytics-link"
+          >
+            <BarChart3 size={14} aria-hidden="true" />
+            {t('agent.modal.viewAnalytics')}
+          </Link>
+
+          {reputation && reputation.history && reputation.history.length > 0 && (
+            <section aria-label={t('agent.modal.reputationTrend', { defaultValue: 'Reputation trend' })}>
+              <AgentReputationTrend history={reputation.history} />
+            </section>
+          )}
+        </>
+      )}
+    </Modal>
   )
 }

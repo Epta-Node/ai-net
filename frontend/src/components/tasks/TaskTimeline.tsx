@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { formatDate, formatDecimal, formatTime } from '../../utils/format';
 import {
   CheckCircle2,
   XCircle,
@@ -9,6 +11,9 @@ import {
   ChevronRight,
   ExternalLink,
   AlertCircle,
+  Copy,
+  Download,
+  Play,
 } from 'lucide-react';
 import type { TaskResponse } from '../../types/api';
 import {
@@ -18,15 +23,32 @@ import {
   formatDuration,
 } from '../../hooks/useTaskHistory';
 import styles from './TaskTimeline.module.css';
+import { Skeleton, SkeletonCard } from '../common/Skeleton';
 
 // ─── Agent icon colours ───────────────────────────────────────────────────────
 
 const AGENT_COLORS: Record<string, string> = {
-  research: '#38bdf8', // cyan
-  risk: '#f59e0b',     // amber
-  coding: '#a78bfa',   // violet
-  design: '#f472b6',   // pink
-  report: '#34d399',   // green
+  research: 'var(--agent-research)',
+  risk: 'var(--agent-risk)',
+  coding: 'var(--agent-coding)',
+  design: 'var(--agent-design)',
+  report: 'var(--agent-report)',
+};
+
+const AGENT_SURFACES: Record<string, string> = {
+  research: 'var(--agent-research-surface)',
+  risk: 'var(--agent-risk-surface)',
+  coding: 'var(--agent-coding-surface)',
+  design: 'var(--agent-design-surface)',
+  report: 'var(--agent-report-surface)',
+};
+
+const AGENT_BORDERS: Record<string, string> = {
+  research: 'var(--agent-research-border)',
+  risk: 'var(--agent-risk-border)',
+  coding: 'var(--agent-coding-border)',
+  design: 'var(--agent-design-border)',
+  report: 'var(--agent-report-border)',
 };
 
 const AGENT_ABBR: Record<string, string> = {
@@ -130,7 +152,9 @@ const TimelineEntry: React.FC<TimelineEntryProps> = ({
   isComparing,
 }) => {
   const navigate = useNavigate();
+  const { i18n } = useTranslation();
   const [errorExpanded, setErrorExpanded] = useState(false);
+  const [showActions, setShowActions] = useState(false);
 
   const taskId = task.taskId || task.id || '';
   const meta = getStatusMeta(task.status);
@@ -143,8 +167,8 @@ const TimelineEntry: React.FC<TimelineEntryProps> = ({
   const failedNodes = task.dag?.filter((n) => n.status === 'failed') ?? [];
 
   const date = new Date(task.createdAt);
-  const dateStr = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  const timeStr = date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const dateStr = formatDate(date, i18n.language, { month: 'short', day: 'numeric' });
+  const timeStr = formatTime(date, i18n.language, { hour: '2-digit', minute: '2-digit' });
 
   const handleSelect = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -155,12 +179,36 @@ const TimelineEntry: React.FC<TimelineEntryProps> = ({
     navigate(`/tasks/${taskId}`);
   };
 
+  const handleResume = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    navigate('/tasks/new', { state: { previousTask: task } });
+  };
+
+  const handleDuplicate = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    navigate('/tasks/new', { state: { duplicateFrom: task } });
+  };
+
+  const handleExport = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const json = JSON.stringify(task, null, 2);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `task-${taskId}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div
       className={`${styles.entry} ${isSelected ? styles.entrySelected : ''} ${
         hasFailed ? styles.entryFailed : ''
       }`}
       aria-selected={isSelected}
+      onMouseEnter={() => setShowActions(true)}
+      onMouseLeave={() => setShowActions(false)}
     >
       {/* Timeline connector */}
       <div className={styles.connectorArea}>
@@ -229,6 +277,39 @@ const TimelineEntry: React.FC<TimelineEntryProps> = ({
             >
               <ExternalLink size={13} />
             </button>
+
+            {/* Row actions (visible on hover) */}
+            {showActions && (
+              <div className={styles.rowActions}>
+                <button
+                  type="button"
+                  className={styles.actionBtn}
+                  onClick={handleResume}
+                  title="Resume task"
+                  aria-label="Resume task"
+                >
+                  <Play size={13} />
+                </button>
+                <button
+                  type="button"
+                  className={styles.actionBtn}
+                  onClick={handleDuplicate}
+                  title="Duplicate task"
+                  aria-label="Duplicate task"
+                >
+                  <Copy size={13} />
+                </button>
+                <button
+                  type="button"
+                  className={styles.actionBtn}
+                  onClick={handleExport}
+                  title="Export as JSON"
+                  aria-label="Export task as JSON"
+                >
+                  <Download size={13} />
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
@@ -244,9 +325,9 @@ const TimelineEntry: React.FC<TimelineEntryProps> = ({
                   key={type}
                   className={styles.agentBadge}
                   style={{
-                    background: `${AGENT_COLORS[type] || '#94a3b8'}22`,
-                    border: `1px solid ${AGENT_COLORS[type] || '#94a3b8'}44`,
-                    color: AGENT_COLORS[type] || '#94a3b8',
+                    background: AGENT_SURFACES[type] || 'var(--agent-default-surface)',
+                    border: `1px solid ${AGENT_BORDERS[type] || 'var(--agent-default-border)'}`,
+                    color: AGENT_COLORS[type] || 'var(--agent-default)',
                   }}
                   title={type}
                   aria-label={`${type} agent`}
@@ -267,7 +348,7 @@ const TimelineEntry: React.FC<TimelineEntryProps> = ({
             {cost > 0 && (
               <span className={styles.stat} title="Estimated cost">
                 <span aria-hidden="true">◎</span>
-                {cost.toFixed(2)} XLM
+                {formatDecimal(cost, i18n.language, 2)} XLM
               </span>
             )}
           </div>
@@ -325,7 +406,7 @@ const DateBucket: React.FC<DateBucketProps> = ({ label }) => (
 
 // ─── Group tasks by bucket ────────────────────────────────────────────────────
 
-function getBucketLabel(date: Date): string {
+function getBucketLabel(date: Date, locale: string): string {
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const taskDay = new Date(
@@ -338,25 +419,37 @@ function getBucketLabel(date: Date): string {
   if (diff === 0) return 'Today';
   if (diff === 86_400_000) return 'Yesterday';
   if (diff < 7 * 86_400_000) {
-    return date.toLocaleDateString(undefined, { weekday: 'long' });
+    return formatDate(date, locale, { weekday: 'long' });
   }
-  return date.toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
+  return formatDate(date, locale, { month: 'long', day: 'numeric', year: 'numeric' });
 }
+
+import { EmptyState as CommonEmptyState } from '../common/EmptyState';
+import { Plus, History } from 'lucide-react';
 
 // ─── Empty state ──────────────────────────────────────────────────────────────
 
 const EmptyState: React.FC<{ hasFilters: boolean }> = ({ hasFilters }) => (
-  <div className={styles.empty}>
-    <Clock size={40} className={styles.emptyIcon} aria-hidden="true" />
-    <p className={styles.emptyTitle}>
-      {hasFilters ? 'No tasks match the current filters' : 'No task history yet'}
-    </p>
-    <p className={styles.emptySubtitle}>
-      {hasFilters
-        ? 'Try adjusting the filters or expanding the zoom window.'
-        : 'Submit a task to see it appear here.'}
-    </p>
-  </div>
+  <CommonEmptyState
+    icon={hasFilters ? <Clock size={32} /> : <History size={32} />}
+    title={hasFilters ? 'No tasks match the current filters' : 'No task history yet'}
+    headingLevel={2}
+    description={
+      hasFilters
+        ? 'Try adjusting the filters or expanding the date range.'
+        : 'Submit a task to see execution steps, agent timelines, and cost breakdowns here.'
+    }
+    primaryAction={
+      hasFilters
+        ? undefined
+        : {
+            label: 'Submit New Task',
+            to: '/tasks/new',
+            icon: <Plus size={16} />,
+          }
+    }
+    variant="card"
+  />
 );
 
 // ─── Skeleton loader ──────────────────────────────────────────────────────────
@@ -367,10 +460,10 @@ const SkeletonEntry: React.FC = () => (
       <div className={`${styles.dot} ${styles.dotSkeleton}`} aria-hidden="true" />
       <div className={styles.line} aria-hidden="true" />
     </div>
-    <div className={`${styles.card} ${styles.skeletonCard}`}>
-      <div className={styles.skeletonLine} style={{ width: '60%' }} />
-      <div className={styles.skeletonLine} style={{ width: '40%', marginTop: 6 }} />
-    </div>
+    <SkeletonCard className={`${styles.card} ${styles.skeletonCard}`}>
+      <Skeleton width="60%" height="1rem" />
+      <Skeleton width="40%" height="0.75rem" />
+    </SkeletonCard>
   </div>
 );
 
@@ -393,6 +486,8 @@ export const TaskTimeline: React.FC<TaskTimelineProps> = ({
   isComparing,
   hasFilters,
 }) => {
+  const { i18n } = useTranslation();
+
   if (loading) {
     return (
       <div className={styles.timeline} aria-busy="true" aria-label="Loading task history">
@@ -412,7 +507,7 @@ export const TaskTimeline: React.FC<TaskTimelineProps> = ({
   let currentBucket: string | null = null;
 
   for (const task of tasks) {
-    const label = getBucketLabel(new Date(task.createdAt));
+    const label = getBucketLabel(new Date(task.createdAt), i18n.language);
     if (label !== currentBucket) {
       buckets.push({ label, items: [] });
       currentBucket = label;

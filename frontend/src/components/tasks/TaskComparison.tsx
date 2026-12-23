@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { formatDate, formatDateTime, formatDecimal } from '../../utils/format';
 import {
   X,
   Clock,
@@ -17,23 +19,32 @@ import {
   formatDuration,
 } from '../../hooks/useTaskHistory';
 import styles from './TaskComparison.module.css';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 const AGENT_COLORS: Record<string, string> = {
-  research: '#38bdf8',
-  risk: '#f59e0b',
-  coding: '#a78bfa',
-  design: '#f472b6',
-  report: '#34d399',
+  research: 'var(--agent-research)',
+  risk: 'var(--agent-risk)',
+  coding: 'var(--agent-coding)',
+  design: 'var(--agent-design)',
+  report: 'var(--agent-report)',
+};
+
+const AGENT_BORDERS: Record<string, string> = {
+  research: 'var(--agent-research-border)',
+  risk: 'var(--agent-risk-border)',
+  coding: 'var(--agent-coding-border)',
+  design: 'var(--agent-design-border)',
+  report: 'var(--agent-report-border)',
 };
 
 function statusColor(status: TaskResponse['status']): string {
   switch (status) {
-    case 'completed': return '#34d399';
-    case 'failed': return '#f87171';
-    case 'running': return '#818cf8';
-    default: return '#fbbf24';
+    case 'completed': return 'var(--status-success)';
+    case 'failed': return 'var(--status-danger-text)';
+    case 'running': return 'var(--accent-text-muted)';
+    default: return 'var(--status-warning)';
   }
 }
 
@@ -103,6 +114,7 @@ interface ComparisonColumnProps {
   label: 'A' | 'B';
   otherTask: TaskResponse;
   showDiff: boolean;
+  locale: string;
 }
 
 const ComparisonColumn: React.FC<ComparisonColumnProps> = ({
@@ -110,6 +122,7 @@ const ComparisonColumn: React.FC<ComparisonColumnProps> = ({
   label,
   otherTask,
   showDiff,
+  locale,
 }) => {
   const taskId = task.taskId || task.id || '';
   const duration = getTaskDuration(task);
@@ -131,7 +144,7 @@ const ComparisonColumn: React.FC<ComparisonColumnProps> = ({
             <span className={styles.colStatusText}>{task.status}</span>
           </span>
           <span className={styles.colDate}>
-            {new Date(task.createdAt).toLocaleDateString(undefined, {
+            {formatDate(task.createdAt, locale, {
               month: 'short',
               day: 'numeric',
               year: 'numeric',
@@ -173,7 +186,7 @@ const ComparisonColumn: React.FC<ComparisonColumnProps> = ({
           </div>
           <div className={styles.statCell}>
             <span className={styles.statLabel}>Est. Cost</span>
-            <span className={styles.statValue}>{cost > 0 ? `${cost.toFixed(2)} XLM` : '—'}</span>
+            <span className={styles.statValue}>{cost > 0 ? `${formatDecimal(cost, locale, 2)} XLM` : '—'}</span>
           </div>
           <div className={styles.statCell}>
             <span className={styles.statLabel}>Nodes</span>
@@ -188,7 +201,7 @@ const ComparisonColumn: React.FC<ComparisonColumnProps> = ({
                   <span
                     key={t}
                     className={styles.agentPill}
-                    style={{ color: AGENT_COLORS[t] || '#94a3b8', borderColor: `${AGENT_COLORS[t] || '#94a3b8'}44` }}
+                    style={{ color: AGENT_COLORS[t] || 'var(--agent-default)', borderColor: AGENT_BORDERS[t] || 'var(--agent-default-border)' }}
                   >
                     {t}
                   </span>
@@ -209,7 +222,7 @@ const ComparisonColumn: React.FC<ComparisonColumnProps> = ({
               const agentKey = ['research', 'risk', 'coding', 'design', 'report'].find((k) =>
                 agentBase.includes(k)
               );
-              const agentColor = agentKey ? AGENT_COLORS[agentKey] : '#94a3b8';
+              const agentColor = agentKey ? AGENT_COLORS[agentKey] : 'var(--agent-default)';
 
               // Find corresponding node in other task for diff
               const otherNode = otherTask.dag?.[i];
@@ -262,7 +275,7 @@ const ComparisonColumn: React.FC<ComparisonColumnProps> = ({
 
 // ─── Markdown export ──────────────────────────────────────────────────────────
 
-function buildMarkdownReport(taskA: TaskResponse, taskB: TaskResponse): string {
+function buildMarkdownReport(taskA: TaskResponse, taskB: TaskResponse, locale: string): string {
   const idA = taskA.taskId || taskA.id || 'A';
   const idB = taskB.taskId || taskB.id || 'B';
   const durationA = getTaskDuration(taskA);
@@ -283,9 +296,9 @@ function buildMarkdownReport(taskA: TaskResponse, taskB: TaskResponse): string {
     `|---|---|---|`,
     `| **ID** | \`${idA}\` | \`${idB}\` |`,
     `| **Status** | ${taskA.status} | ${taskB.status} |`,
-    `| **Created** | ${new Date(taskA.createdAt).toLocaleString()} | ${new Date(taskB.createdAt).toLocaleString()} |`,
+    `| **Created** | ${formatDateTime(taskA.createdAt, locale)} | ${formatDateTime(taskB.createdAt, locale)} |`,
     `| **Duration** | ${durationA !== undefined ? formatDuration(durationA) : '—'} | ${durationB !== undefined ? formatDuration(durationB) : '—'} |`,
-    `| **Est. Cost** | ${costA > 0 ? `${costA.toFixed(2)} XLM` : '—'} | ${costB > 0 ? `${costB.toFixed(2)} XLM` : '—'} |`,
+    `| **Est. Cost** | ${costA > 0 ? `${formatDecimal(costA, locale, 2)} XLM` : '—'} | ${costB > 0 ? `${formatDecimal(costB, locale, 2)} XLM` : '—'} |`,
     `| **Nodes** | ${taskA.dag?.length ?? 0} | ${taskB.dag?.length ?? 0} |`,
     '',
     '---',
@@ -360,18 +373,19 @@ export const TaskComparison: React.FC<TaskComparisonProps> = ({
   taskB,
   onClose,
 }) => {
+  const { i18n } = useTranslation();
   const [showDiff, setShowDiff] = useState(false);
 
   const idA = taskA.taskId || taskA.id || 'A';
   const idB = taskB.taskId || taskB.id || 'B';
 
   const handleExport = () => {
-    const md = buildMarkdownReport(taskA, taskB);
+    const md = buildMarkdownReport(taskA, taskB, i18n.language);
     downloadMarkdown(md, `task-comparison-${idA.slice(-6)}-vs-${idB.slice(-6)}.md`);
   };
 
   return (
-    <div className={styles.overlay} role="dialog" aria-modal="true" aria-label="Task comparison">
+    <div ref={dialogRef} className={styles.overlay} role="dialog" aria-modal="true" aria-label="Task comparison">
       {/* Backdrop */}
       <div className={styles.backdrop} onClick={onClose} aria-hidden="true" />
 
@@ -428,6 +442,7 @@ export const TaskComparison: React.FC<TaskComparisonProps> = ({
             label="A"
             otherTask={taskB}
             showDiff={showDiff}
+            locale={i18n.language}
           />
 
           {/* Divider */}
@@ -438,6 +453,7 @@ export const TaskComparison: React.FC<TaskComparisonProps> = ({
             label="B"
             otherTask={taskA}
             showDiff={showDiff}
+            locale={i18n.language}
           />
         </div>
       </div>

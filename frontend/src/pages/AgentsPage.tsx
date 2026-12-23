@@ -1,11 +1,16 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
-import { useAgentRegistry } from '../hooks/useAgentRegistry'
+import { Search } from 'lucide-react'
+import { useAgentRegistry, isAgentsKey } from '../hooks/useAgentRegistry'
 import { AgentTable } from '../components/agents/AgentTable'
+import SectionErrorBoundary from '../components/common/SectionErrorBoundary'
 import { AgentFilterBar } from '../components/agents/AgentFilterBar'
+import { AgentFilters } from '../components/agents/AgentFilters'
+import { AgentCard } from '../components/agents/AgentCard'
 import { AgentDetailModal } from '../components/agents/AgentDetailModal'
-import { Skeleton, SkeletonTable } from '../components/common/Skeleton'
+import { AgentsPageSkeleton } from '../components/ui/skeleton'
+import { EmptyState } from '../components/common/EmptyState'
 import type { AgentRecord } from '../types/api'
 import {
   allCapabilities,
@@ -13,53 +18,16 @@ import {
   filtersFromSearchParams,
   filtersToSearchParams,
   priceDomain,
-  type AgentFilters,
+  type AgentFilters as RegistryFilters,
+  type SortKey,
 } from '../utils/agentRegistry'
 import styles from './AgentsPage.module.css'
-
-const TABLE_COLUMNS = 6
-const SKELETON_ROWS = 5
-
-/**
- * Context-aware skeleton that mirrors the filter bar and agent table layout
- * so there is no layout shift between the loading and loaded states.
- */
-export function AgentsPageSkeleton() {
-  const { t } = useTranslation()
-
-  return (
-    <div data-testid="agents-page-skeleton" aria-busy="true" aria-label={t('a11y.loadingAgentRegistry')}>
-      <div className={styles.filterSkeleton}>
-        <div className={styles.filterGroupSkeleton}>
-          <Skeleton width="6rem" height="0.75rem" />
-          <div className={styles.chipRow}>
-            <Skeleton variant="pill" width="5rem" height="1.5rem" />
-            <Skeleton variant="pill" width="5rem" height="1.5rem" />
-            <Skeleton variant="pill" width="5rem" height="1.5rem" />
-          </div>
-        </div>
-        <div className={styles.filterGroupSkeleton}>
-          <Skeleton width="8rem" height="0.75rem" />
-          <Skeleton width="10rem" height="0.4rem" />
-        </div>
-      </div>
-
-      <div className={styles.tableSkeleton}>
-        <div className={styles.tableHeaderRow} aria-hidden="true">
-          {Array.from({ length: TABLE_COLUMNS }, (_, i) => (
-            <Skeleton key={i} height="1rem" />
-          ))}
-        </div>
-        <SkeletonTable rows={SKELETON_ROWS} columns={TABLE_COLUMNS} />
-      </div>
-    </div>
-  )
-}
+import { LastUpdated } from '../components/offline/LastUpdated'
 
 function AgentsPage() {
   const { t } = useTranslation()
-  const { agents, loading, error, refetch } = useAgentRegistry()
   const [searchParams, setSearchParams] = useSearchParams()
+  const { agents, loading, error, refetch, fetching, isFirstPage, hasNextPage, nextCursor } = useAgentRegistry({ cursor: searchParams.get('cursor') ?? undefined })
   const [selected, setSelected] = useState<AgentRecord | null>(null)
 
   const { selectedIds, toggleSelection, selectAll, clearSelection } = useRowSelection(agents, (a) => a.id)
@@ -70,16 +38,38 @@ function AgentsPage() {
   )
 
   const updateFilters = useCallback(
-    (next: Partial<AgentFilters>) => {
+    (next: Partial<RegistryFilters>) => {
       const merged = { ...filters, ...next }
-      setSearchParams(filtersToSearchParams(merged), { replace: true })
+      setSearchParams(filtersToSearchParams(merged))
     },
     [filters, setSearchParams]
   )
 
   const resetFilters = useCallback(() => {
-    setSearchParams({}, { replace: true })
+    setSearchParams({})
   }, [setSearchParams])
+
+  const handleSort = useCallback(
+    (key: SortKey) => {
+      if (filters.sortKey !== key) {
+        // Reputation defaults to high-to-low; price to low-to-high.
+        updateFilters({ sortKey: key, sortDir: key === 'price' ? 'asc' : 'desc' })
+      } else {
+        updateFilters({ sortDir: filters.sortDir === 'asc' ? 'desc' : 'asc' })
+      }
+    },
+    [filters, updateFilters]
+  )
+
+  const handleToggleCapability = useCallback(
+    (cap: string) => {
+      const nextCaps = filters.capabilities.includes(cap)
+        ? filters.capabilities.filter((c) => c !== cap)
+        : [...filters.capabilities, cap]
+      updateFilters({ capabilities: nextCaps })
+    },
+    [filters.capabilities, updateFilters]
+  )
 
   const capabilities = useMemo(() => allCapabilities(agents), [agents])
   const domain = useMemo(() => priceDomain(agents), [agents])
@@ -100,6 +90,7 @@ function AgentsPage() {
                   agents.length === 1 ? '' : 's'
                 }`}
           </p>
+          <LastUpdated match={isAgentsKey} />
         </div>
       </div>
 
@@ -113,7 +104,19 @@ function AgentsPage() {
       ) : loading && agents.length === 0 ? (
         <AgentsPageSkeleton />
       ) : (
-        <div className="fade-in">
+        <div className="fade-in space-y-4">
+          <AgentFilters
+            searchQuery={filters.query ?? ''}
+            onSearchChange={(q) => updateFilters({ query: q })}
+            selectedCapabilities={filters.capabilities}
+            onToggleCapability={handleToggleCapability}
+            availableCapabilities={capabilities}
+            sortBy={filters.sortBy ?? 'relevance'}
+            onSortChange={(sortBy) => updateFilters({ sortBy })}
+            resultCount={visibleAgents.length}
+            onReset={resetFilters}
+          />
+
           <AgentFilterBar
             filters={filters}
             availableCapabilities={capabilities}
@@ -125,14 +128,58 @@ function AgentsPage() {
             onClearSelection={clearSelection}
           />
 
-          <AgentTable
-            agents={visibleAgents}
-            loading={loading}
-            selectedIds={selectedIds}
-            onToggleSelection={toggleSelection}
-            onSelectAll={selectAll}
-          />
+          {visibleAgents.length === 0 ? (
+            <EmptyState
+              icon={<Search size={48} />}
+              title={filters.query ? `No agents match '${filters.query}'` : t('page.agents.empty', 'No agents match your criteria')}
+              description={filters.query ? t('page.agents.emptyDescription', 'Try adjusting your search or filters') : undefined}
+              primaryAction={{
+                label: t('common.clearFilters', 'Clear filters'),
+                onClick: resetFilters,
+              }}
+              variant="card"
+              data-testid="agents-empty"
+            />
+          ) : (
+            <>
+              <div data-testid="agents-grid" className="my-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {visibleAgents.map((agent) => (
+                  <AgentCard
+                    key={agent.id}
+                    agent={agent}
+                    searchQuery={filters.query}
+                    onClick={setSelected}
+                  />
+                ))}
+              </div>
+
+              <SectionErrorBoundary title="Agent table">
+                <AgentTable
+                  agents={visibleAgents}
+                  loading={loading}
+                  sortKey={filters.sortKey}
+                  sortDir={filters.sortDir}
+                  onSort={handleSort}
+                  onRowClick={setSelected}
+                />
+              </SectionErrorBoundary>
+            </>
+          )}
         </div>
+      )}
+
+      {!loading && (
+        <nav className={styles.pagination} aria-label={t('page.agents.pagination')} aria-busy={fetching}>
+          <span>{t('page.agents.pageFilters')}</span>
+          <button type="button" onClick={() => setSearchParams(filtersToSearchParams(filters))} disabled={fetching || isFirstPage}>
+            {t('page.agents.firstPage')}
+          </button>
+          <button type="button" onClick={() => {
+            if (nextCursor) setSearchParams({ ...filtersToSearchParams(filters), cursor: nextCursor })
+          }} disabled={fetching || !hasNextPage}>
+            {t('page.agents.nextPage')}
+          </button>
+        </nav>
       )}
 
       <AgentDetailModal agent={selected} onClose={() => setSelected(null)} />

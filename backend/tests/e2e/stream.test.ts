@@ -34,7 +34,7 @@ import type { AgentResult } from '../../src/agents/research/types';
 // yields the full 5-node DAG this suite is built around.
 const PROMPT =
   'Generate a market-entry report for solar energy in Southeast Asia, including software implementation and UI design';
-const OWNER = 'GOWNERWALLETPUBLICKEY';
+const OWNER = 'GOWNERWALLETTEST5VLDNRLN3RPRJMRZOX3Z6G5CHCGDG6NXGPTVMLHK';
 const NODE_IDS = ['node_research', 'node_risk', 'node_coding', 'node_design', 'node_report'];
 
 const mockReleasePayment: PaymentReleaseFn = async (_taskId, nodeId) => `fakehash_${nodeId}`;
@@ -210,7 +210,7 @@ describe('WebSocket task stream', () => {
 
   it('closes with a 403 close frame for a non-owner walletPublicKey', async () => {
     const taskId = await createTaskFor(OWNER);
-    const { closed } = connect(taskId, 'GIMPOSTERWALLETPUBLICKEY');
+    const { closed } = connect(taskId, 'GIMPOSTERTEST5VLDNRLN3RPRJMRZOX3Z6G5CHCGDG6NXGPTVMLHK4HZ');
     const { code } = await closed;
     expect(code).toBe(WS_CLOSE.FORBIDDEN);
   }, 10_000);
@@ -238,6 +238,54 @@ describe('WebSocket task stream', () => {
       expect(timestamps[i]!).toBeGreaterThanOrEqual(timestamps[i - 1]!);
     }
   }, 20_000);
+
+  it('maintains monotonic sequence across reconnect with forced disconnect mid-run', async () => {
+    const taskId = await createTaskFor(OWNER);
+
+    // Connect and start receiving events, but disconnect mid-run before completion
+    const first = connect(taskId, OWNER);
+
+    // Wait for some events to arrive (at least node_started and node_completed)
+    await new Promise<void>(resolve => {
+      const checkComplete = () => {
+        if (first.events.some(e => e.type === 'node_completed')) {
+          resolve();
+        } else {
+          setTimeout(checkComplete, 50);
+        }
+      };
+      setTimeout(checkComplete, 100);
+    });
+
+    // Force a disconnect mid-run by collecting the last seen event's seq
+    const lastSeenSeq = first.events.length > 0
+      ? (first.events[first.events.length - 1]!.seq as number)
+      : -1;
+    first.ws.close();
+
+    // Reconnect and collect the remaining events
+    const second = connect(taskId, OWNER, { lastEventId: lastSeenSeq });
+    const remaining = await second.untilCompleted;
+    second.ws.close();
+
+    // Reconstruct the full sequence: replayed + live
+    const all = [...first.events, ...remaining];
+
+    // Assert monotonic sequence across the replay/live boundary
+    const seqs = all.map(e => e.seq as number);
+    expect(seqs[0]).toBe(0);
+    for (let i = 1; i < seqs.length; i++) {
+      expect(seqs[i]!).toBeGreaterThan(seqs[i - 1]!);
+      expect(seqs[i]!).toBe(seqs[i - 1]! + 1);
+    }
+
+    // Verify no duplicate event IDs
+    assertNoDuplicateNodeEvents(all);
+
+    // Verify payment events are included and ordered correctly
+    expect(all.some(e => e.type === 'payment_released')).toBe(true);
+    expect(all[all.length - 1]!.type).toBe('task_completed');
+  }, 25_000);
 
   it('replays only events after ?lastEventId on reconnect (cursor-based replay)', async () => {
     const taskId = await createTaskFor(OWNER);
@@ -313,5 +361,62 @@ describe('WebSocket task stream', () => {
       }, 10);
     });
     expect(eventBus.listenerCount(taskId)).toBe(before);
+  }, 10_000);
+
+  // ── Issue #654: advertised URL must match accepted path ───────────────────
+
+  it('the URL returned in the task response upgrades successfully (AC1 & AC3)', async () => {
+    // Create a task via the API and capture the full response body.
+    const createRes = await request(httpServer)
+      .post('/api/tasks')
+      .set('Accept-Version', '2.0')
+      .set('X-Api-Version', '2.0')
+      .send({ prompt: PROMPT, walletPublicKey: OWNER });
+
+    // The _links.stream field is the canonical advertised URL (AC3: derived
+    // from taskStreamUrl(), the same constant the handler matches against).
+    const advertisedPath: string = createRes.body._links?.stream;
+    expect(advertisedPath).toBeDefined();
+    expect(advertisedPath).toMatch(/^\/api\/tasks\/.+\/stream$/);
+
+    // Connect using the exact string the API returned — no manual construction.
+    const wsUrl = `ws://127.0.0.1:${(httpServer.address() as { port: number }).port}${advertisedPath}`;
+    const ws = new WebSocket(wsUrl);
+
+    const opened = await new Promise<void>((resolve, reject) => {
+      ws.on('open', resolve);
+      ws.on('error', reject);
+    });
+    expect(opened).toBeUndefined(); // 101 Switching Protocols
+
+    ws.close();
+  }, 10_000);
+
+  it('accepts /tasks/:id/stream (no /api prefix) — backward-compat path (AC2)', async () => {
+    const taskId = await createTaskFor(OWNER);
+    const port = (httpServer.address() as { port: number }).port;
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/tasks/${taskId}/stream`);
+
+    const opened = await new Promise<void>((resolve, reject) => {
+      ws.on('open', resolve);
+      ws.on('error', reject);
+    });
+    expect(opened).toBeUndefined();
+
+    ws.close();
+  }, 10_000);
+
+  it('accepts /api/tasks/:id/stream (/api prefix) — canonical path (AC2)', async () => {
+    const taskId = await createTaskFor(OWNER);
+    const port = (httpServer.address() as { port: number }).port;
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/api/tasks/${taskId}/stream`);
+
+    const opened = await new Promise<void>((resolve, reject) => {
+      ws.on('open', resolve);
+      ws.on('error', reject);
+    });
+    expect(opened).toBeUndefined();
+
+    ws.close();
   }, 10_000);
 });

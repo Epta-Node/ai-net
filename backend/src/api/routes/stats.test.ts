@@ -35,6 +35,9 @@ describe('Stats API route', () => {
 
     const firstResponse = await fetch(`${baseUrl}/api/stats`);
     const firstJson = await firstResponse.json();
+    // Schema probes happen once per handle; what matters for caching is that
+    // the second request performs no additional prepares at all.
+    const callsAfterFirstRequest = prepareSpy.mock.calls.length;
 
     const secondResponse = await fetch(`${baseUrl}/api/stats`);
     const secondJson = await secondResponse.json();
@@ -46,7 +49,6 @@ describe('Stats API route', () => {
     expect(secondResponse.status).toBe(200);
     expect(firstJson).toEqual(secondJson);
     
-    // getStats executes 6 queries. If cached, it should still be 6.
-    expect(prepareSpy).toHaveBeenCalledTimes(6);
+    expect(prepareSpy).toHaveBeenCalledTimes(callsAfterFirstRequest);
   });
 });

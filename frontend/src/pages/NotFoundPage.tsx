@@ -1,9 +1,10 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 
 export const NotFoundPage: React.FC = () => {
     const { t } = useTranslation();
+    const { pathname } = useLocation();
 
     return (
         <div style={{
@@ -47,8 +48,8 @@ export const NotFoundPage: React.FC = () => {
                 <Link to="/dashboard" style={{
                 padding: '0.6rem 1.25rem',
                 borderRadius: '6px',
-                backgroundColor: 'var(--accent-color, var(--primary-color, #3b82f6))',
-                color: 'var(--text-primary, #ffffff)',
+                backgroundColor: 'var(--accent-info)',
+                color: 'var(--text-primary, var(--text-inverse))',
                 fontWeight: '500',
                 fontSize: '0.9rem',
                 textDecoration: 'none',
@@ -57,10 +58,49 @@ export const NotFoundPage: React.FC = () => {
             {t('page.notFound.goDashboard')}
             </Link>
 
+            <Link to="/tasks" style={{
+                padding: '0.6rem 1.25rem',
+                borderRadius: '6px',
+                border: '1px solid var(--border-color)',
+                backgroundColor: 'transparent',
+                color: 'var(--text-primary)',
+                fontWeight: '500',
+                fontSize: '0.9rem',
+                textDecoration: 'none',
+                display: 'inline-block'
+            }}>
+            Tasks
+            </Link>
+            <Link to="/agents" style={{
+                padding: '0.6rem 1.25rem',
+                borderRadius: '6px',
+                border: '1px solid var(--border-color)',
+                backgroundColor: 'transparent',
+                color: 'var(--text-primary)',
+                fontWeight: '500',
+                fontSize: '0.9rem',
+                textDecoration: 'none',
+                display: 'inline-block'
+            }}>
+            Agents
+            </Link>
+            <Link to="/wallet" style={{
+                padding: '0.6rem 1.25rem',
+                borderRadius: '6px',
+                border: '1px solid var(--border-color)',
+                backgroundColor: 'transparent',
+                color: 'var(--text-primary)',
+                fontWeight: '500',
+                fontSize: '0.9rem',
+                textDecoration: 'none',
+                display: 'inline-block'
+            }}>
+            Wallet
+            </Link>
             <Link to="/" style={{
                 padding: '0.6rem 1.25rem',
                 borderRadius: '6px',
-                border: '1px solid var(--border-color, #374151)',
+                border: '1px solid var(--border-color)',
                 backgroundColor: 'transparent',
                 color: 'var(--text-primary)',
                 fontWeight: '500',
@@ -71,6 +111,9 @@ export const NotFoundPage: React.FC = () => {
             {t('page.notFound.goHome')}
             </Link>
         </div>
+            <p style={{ marginTop: '1.5rem', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+                Requested path: <code>{pathname}</code>
+            </p>
     </div>
     );
 };

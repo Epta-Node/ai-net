@@ -1,0 +1,66 @@
+{
+  "version": 2,
+  "target": "wasm32v1-none",
+  "contracts": {
+    "agent_registry": {
+      "package": "agent_registry",
+      "artifact": "agent_registry.wasm",
+      "baseline_bytes": 227577,
+      "budget_bytes": 238955
+    },
+    "error-registry": {
+      "package": "error-registry",
+      "artifact": "error-registry.wasm",
+      "baseline_bytes": 28823,
+      "budget_bytes": 30264
+    },
+    "agent-bidding": {
+      "package": "agent-bidding",
+      "artifact": "agent-bidding.wasm",
+      "baseline_bytes": 77210,
+      "budget_bytes": 81070
+    },
+    "agent-marketplace": {
+      "package": "agent-marketplace",
+      "artifact": "agent-marketplace.wasm",
+      "baseline_bytes": 45764,
+      "budget_bytes": 48052
+    },
+    "task-store": {
+      "package": "task-store",
+      "artifact": "task-store.wasm",
+      "baseline_bytes": 52334,
+      "budget_bytes": 54950
+    },
+    "dispute-resolution": {
+      "package": "dispute-resolution",
+      "artifact": "dispute-resolution.wasm",
+      "baseline_bytes": 49805,
+      "budget_bytes": 52295
+    },
+    "upgrade-manager": {
+      "package": "upgrade-manager",
+      "artifact": "upgrade-manager.wasm",
+      "baseline_bytes": 55344,
+      "budget_bytes": 58111
+    },
+    "reputation": {
+      "package": "reputation",
+      "artifact": "reputation.wasm",
+      "baseline_bytes": 17547,
+      "budget_bytes": 18424
+    },
+    "staking": {
+      "package": "staking",
+      "artifact": "staking.wasm",
+      "baseline_bytes": 26788,
+      "budget_bytes": 28127
+    },
+    "dispute": {
+      "package": "dispute",
+      "artifact": "dispute.wasm",
+      "baseline_bytes": 32661,
+      "budget_bytes": 34294
+    }
+  }
+}

@@ -1,5 +1,7 @@
+import { getErrorMessage } from '../utils/apiErrors';
 import { useCallback, useState } from 'react';
 import { createTask, TaskSubmissionPayload, TaskSubmitResponse } from '../services/taskService';
+import { notifyTaskStarted } from './useWalletBalance';
 
 export type TaskSubmitStatus = 'idle' | 'loading' | 'success' | 'error';
 
@@ -15,11 +17,12 @@ export function useTaskSubmit() {
 
     try {
       const response = await createTask(payload);
+      notifyTaskStarted();
       setData(response);
       setStatus('success');
       return response;
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Network error';
+      const message = getErrorMessage(err, 'Network error');
       setError(message);
       setData(null);
       setStatus('error');

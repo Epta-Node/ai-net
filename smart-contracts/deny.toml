@@ -1,0 +1,35 @@
+# cargo-deny policy for the contracts workspace (#1164).
+# CI runs `cargo deny check --locked` in .github/workflows/smart-contracts.yml
+# (job: dependency-audit) and fails the pull request on any violation.
+
+[advisories]
+# Yanked releases are treated as errors so a pulled crate cannot slip in.
+yanked = "deny"
+# Documented exceptions only. Each entry MUST carry a reason and a review date:
+#   { id = "RUSTSEC-YYYY-NNNN", reason = "why it is safe / what blocks the fix (review by YYYY-MM-DD)" }
+ignore = []
+
+[licenses]
+confidence-threshold = 0.8
+allow = [
+  "Apache-2.0",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "CC0-1.0",
+  "ISC",
+  "MIT",
+  "MPL-2.0",
+  "Unicode-DFS-2016",
+  "Zlib",
+]
+
+[bans]
+# Duplicate crate versions are surfaced as warnings (the Soroban SDK pins
+# several transitive crates), not failures. Revisit when the SDK is upgraded.
+multiple-versions = "warn"
+wildcards = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

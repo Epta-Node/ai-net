@@ -4,15 +4,16 @@ import { createInstance } from 'i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
 import i18n from 'i18next'
 import TopNav from './TopNav'
+import { NotificationProvider } from '../../context/NotificationContext'
 import { WalletProvider } from '../../context/WalletContext'
 import { i18nBaseOptions } from '../../i18n/options'
 
 const renderNav = (path = '/') =>
   render(
     <MemoryRouter initialEntries={[path]}>
-      <WalletProvider>
+      <NotificationProvider><WalletProvider>
         <TopNav onMenuClick={() => {}} onToggleSidebar={() => {}} sidebarCollapsed={false} isMobile={false} />
-      </WalletProvider>
+      </WalletProvider></NotificationProvider>
     </MemoryRouter>
   )
 
@@ -22,7 +23,7 @@ describe('TopNav i18n and language switcher', () => {
   it('renders English copy by default', () => {
     renderNav()
     expect(screen.getByText('Not Connected')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Switch to English' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'EN, Switch to English' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: 'Switch to 中文' })).toHaveAttribute('aria-pressed', 'false')
   })
 

@@ -1,0 +1,110 @@
+.wrapper {
+  width: 100%;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  /* Theme tokens, not dark-only literals: the light theme put dark-on-dark
+     header text here (#1024). */
+  background: var(--surface-glass);
+  overflow: hidden;
+}
+
+.viewport {
+  width: 100%;
+  overflow: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.caption {
+  caption-side: top;
+  padding: 0.5rem 0.75rem;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: start;
+}
+
+.stickyHeader th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface-panel-strong);
+}
+
+.sortableHeader {
+  text-align: start;
+}
+
+.sortButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: start;
+  border-radius: 6px;
+  transition: color 0.15s ease, transform 0.1s ease;
+}
+
+.sortButton:hover {
+  color: var(--accent);
+}
+
+.sortButton:active {
+  transform: scale(0.96);
+}
+
+.sortButton:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.row {
+  border-top: 1px solid rgba(148, 163, 184, 0.12);
+  transition: background 0.15s ease;
+}
+
+.row:hover {
+  background: rgba(148, 163, 184, 0.08);
+}
+
+.row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.row:active {
+  background: rgba(148, 163, 184, 0.14);
+}
+
+.selectedRow {
+  background: rgba(59, 130, 246, 0.08);
+}
+
+.selectionCell {
+  width: 2.75rem;
+  text-align: center;
+}
+
+.emptyWrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 8rem;
+  color: var(--text-secondary);
+}
+
+.virtualizationMeta {
+  padding: 0.5rem 0.75rem;
+  border-top: 1px solid rgba(148, 163, 184, 0.12);
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}

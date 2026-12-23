@@ -1,19 +1,31 @@
 // src/pages/dashboard.tsx
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { Navigate } from 'react-router-dom';
+import { getErrorMessage } from '../utils/apiErrors';
 import { useWallet } from '../hooks/useWallet';
-import { useNetworkStats } from '../hooks/useNetworkStats';
-import { useToast } from '../context/ToastContext';
+import { useNetworkStats, isNetworkStatsKey } from '../hooks/useNetworkStats';
 import { DashboardLayout } from '../components/dashboard/DashboardLayout';
 import { KpiCard } from '../components/dashboard/KpiCard';
 import { NetworkHealthBadge } from '../components/dashboard/NetworkHealthBadge';
 import { RecentTasksTable } from '../components/dashboard/RecentTasksTable';
-import { Skeleton, SkeletonAvatar, SkeletonCard, SkeletonTable } from '../components/common/Skeleton';
+import { AgentWatchdogPanel } from '../components/dashboard/AgentWatchdogPanel';
+import { NetworkGraph } from '../components/dashboard/NetworkGraph';
+import { DashboardPanel } from '../components/dashboard/DashboardPanel';
+import { LastUpdated } from '../components/offline/LastUpdated';
+import { useToast } from '../hooks/useToast';
+import {
+  Skeleton,
+  SkeletonAvatar,
+  SkeletonCard,
+  SkeletonTable,
+  LoadingStatus,
+} from '../components/common/Skeleton';
 import styles from './dashboard.module.css';
-import type { TimePoint } from '../types/api';
+import type { TimePoint, NetworkStats } from '../types/api';
+import { formatDecimal, formatPercent } from '../utils/format';
 
-// Extract just the y-values from a 24h TimePoint[] series, falling back to a
-// deterministic synthetic series shaped around the current value.
+// Extract y-values from a TimePoint[] series.
 const toSeries = (points: TimePoint[] | undefined): number[] => {
   if (points && points.length > 0) {
     return points.map((p) => p.value);
@@ -21,13 +33,11 @@ const toSeries = (points: TimePoint[] | undefined): number[] => {
   return [];
 };
 
-const syntheticSeries = (value: number): number[] => {
-  const base = Math.max(value, 1);
-  return Array.from({ length: 24 }, (_, i) => {
-    const wave = Math.sin(i / 2) * base * 0.12;
-    const drift = (i / 23) * base * 0.3;
-    return Math.max(0, Math.round(drift + wave + 1));
-  });
+// Sub-cent totals need more precision than cents, or a real cost renders as $0.00.
+const formatCostUsd = (value: number, locale: string): string => {
+  if (!Number.isFinite(value) || value === 0) return '$0.00';
+  if (value < 0.01) return `$${formatDecimal(value, locale, 4)}`;
+  return `$${formatDecimal(value, locale, 2)}`;
 };
 
 /**
@@ -38,7 +48,7 @@ export const DashboardSkeleton: React.FC = () => {
   const { t } = useTranslation();
 
   return (
-    <div data-testid="dashboard-skeleton" aria-busy="true" aria-label={t('a11y.loadingDashboard')}>
+    <LoadingStatus data-testid="dashboard-skeleton" label={t('a11y.loadingDashboard')}>
       <section className={styles.kpis}>
         {Array.from({ length: 4 }, (_, i) => (
           <SkeletonCard key={i} className={styles.kpiSkeleton} data-testid="dashboard-kpi-skeleton">
@@ -56,69 +66,106 @@ export const DashboardSkeleton: React.FC = () => {
         <h2 className={styles.heading}>{t('page.dashboard.recentTasks')}</h2>
         <SkeletonTable rows={5} columns={4} />
       </section>
-    </div>
+    </LoadingStatus>
   );
 };
 
 export const DashboardPage: React.FC = () => {
-  const { address } = useWallet();
-  const { data, loading, error } = useNetworkStats();
+  const { address, connected } = useWallet();
+  const { data, loading, error, retry } = useNetworkStats();
   const { showToast } = useToast();
   const { t, i18n } = useTranslation();
 
-  // Show error toast when network stats fetch fails
   React.useEffect(() => {
     if (error) {
       // i18n.t so the toast uses the current language without re-running the
       // effect on every language change.
-      showToast(i18n.t('page.dashboard.statsError', { error }), 'error');
+      showToast(
+        i18n.t('page.dashboard.statsError', { error: getErrorMessage(error, String(error)) }),
+        'error'
+      );
     }
   }, [error, showToast, i18n]);
 
-  // Redirect unauthenticated users
-  React.useEffect(() => {
-    if (!address) {
-      window.location.replace('/');
-    }
-  }, [address]);
-
-  if (!address) return null; // render nothing while redirecting
-
-  if (loading) {
-    return (
-      <DashboardLayout>
-        <DashboardSkeleton />
-      </DashboardLayout>
-    );
+  // Redirect unauthenticated users using React Router to preserve SPA state
+  if (!connected) {
+    return <Navigate to="/" replace />;
   }
 
-  const kpiData = data || {
+  if (!address) return null; // render nothing while redirecting
+  const kpiData: NetworkStats = data || {
     totalAgents: 0,
     totalTasks: 0,
     totalXLMTransacted: 0,
     uptimePercent: 0,
   };
 
-  const agentsSeries = toSeries(kpiData.tasksLast24h).length > 0 ? toSeries(kpiData.tasksLast24h) : syntheticSeries(kpiData.totalAgents);
-  const tasksSeries = toSeries(kpiData.tasksLast24h).length > 0 ? toSeries(kpiData.tasksLast24h) : syntheticSeries(kpiData.totalTasks);
-  const xlmSeries = toSeries(kpiData.xlmLast24h).length > 0 ? toSeries(kpiData.xlmLast24h) : syntheticSeries(kpiData.totalXLMTransacted);
-  const uptimeSeries = toSeries(kpiData.tasksLast24h).length > 0 ? toSeries(kpiData.tasksLast24h) : syntheticSeries(Math.round(kpiData.uptimePercent));
+  // Only totalTasks and totalXLMTransacted have a real 7-day series from the
+  // backend. totalAgents and uptimePercent have no time-series equivalent, so
+  // their KPI cards render without a sparkline rather than a fabricated one.
+  const tasksSeries = toSeries(kpiData.tasksLast7d);
+  const xlmSeries = toSeries(kpiData.xlmLast7d);
+  // No synthetic fallback here either: inventing a spend series for a metric
+  // that is actually measured would make a zero-cost platform look like it had
+  // a trend.
+  const costSeries = toSeries(kpiData.cost?.costLast7d);
 
   return (
     <DashboardLayout className="fade-in">
-      <section className={styles.kpis}>
-        <KpiCard title={t('page.dashboard.totalAgents')} value={kpiData.totalAgents} sparklineData={agentsSeries} loading={loading} />
-        <KpiCard title={t('page.dashboard.totalTasks')} value={kpiData.totalTasks} sparklineData={tasksSeries} loading={loading} />
-        <KpiCard title={t('page.dashboard.totalXLM')} value={kpiData.totalXLMTransacted} sparklineData={xlmSeries} loading={loading} />
-        <KpiCard title={t('page.dashboard.uptime')} value={`${kpiData.uptimePercent.toFixed(2)}%`} sparklineData={uptimeSeries} loading={loading} />
-      </section>
-      <section className={styles.health}>
-        <NetworkHealthBadge uptimePercent={kpiData.uptimePercent} />
-      </section>
-      <section className={styles.recentTasks}>
-        <h2 className={styles.heading}>{t('page.dashboard.recentTasks')}</h2>
-        <RecentTasksTable walletAddress={address} loading={loading} />
-      </section>
+      <LastUpdated match={isNetworkStatsKey} />
+      <DashboardPanel
+        loading={loading}
+        error={error}
+        onRetry={() => void retry()}
+        empty={!data}
+        emptyTitle={t('page.dashboard.emptyTitle')}
+        emptyDescription={t('page.dashboard.emptyDescription')}
+        loadingContent={<DashboardSkeleton />}
+      >
+        <section className={styles.kpis}>
+          <KpiCard
+            title={t('page.dashboard.totalAgents')}
+            value={kpiData.totalAgents}
+            loading={loading}
+          />
+          <KpiCard
+            title={t('page.dashboard.totalTasks')}
+            value={kpiData.totalTasks}
+            sparklineData={tasksSeries}
+            loading={loading}
+          />
+          <KpiCard
+            title={t('page.dashboard.totalXLM')}
+            value={kpiData.totalXLMTransacted}
+            sparklineData={xlmSeries}
+            loading={loading}
+          />
+          <KpiCard
+            title={t('page.dashboard.uptime')}
+            value={formatPercent(kpiData.uptimePercent, i18n.language, 2)}
+            loading={loading}
+          />
+          {/* Platform LLM spend (Issue #390). Renders as a string, so KpiCard shows
+            it verbatim rather than count-animating a dollar figure. */}
+          <KpiCard
+            title={t('page.dashboard.totalCost', { defaultValue: 'LLM spend' })}
+            value={formatCostUsd(kpiData.cost?.costUsd ?? 0, i18n.language)}
+            sparklineData={costSeries}
+            loading={loading}
+          />
+        </section>
+        <section className={styles.health}>
+          <NetworkHealthBadge uptimePercent={kpiData.uptimePercent} />
+        </section>
+        <section className={styles.recentTasks}>
+          <h2 className={styles.heading}>{t('page.dashboard.recentTasks')}</h2>
+          <RecentTasksTable walletAddress={address ?? ''} loading={loading} />
+        </section>
+      </DashboardPanel>
+      {/* Agent heartbeat health (Issue #379) */}
+      <AgentWatchdogPanel />
+      {/* Live agent network topology (Issue #1022) */}
+      <NetworkGraph />
     </DashboardLayout>
   );
 };

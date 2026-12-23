@@ -44,4 +44,19 @@ describe('KpiCard Component', () => {
     const sparklineContainer = container.querySelector('[class*="sparkline"]');
     expect(sparklineContainer).toBeInTheDocument();
   });
+
+  test('renders a single-point sparkline without throwing', () => {
+    const { container } = render(<KpiCard title="Latency" value={12} sparklineData={[12]} />);
+    expect(container.querySelector('[class*="sparkline"]')).toBeInTheDocument();
+  });
+
+  test('formats large numeric values compactly', () => {
+    render(<KpiCard title="Total Tasks" value={12500} />);
+    expect(screen.getByRole('status', { name: 'Total Tasks: 12500' })).toHaveTextContent(/12\.5K|12,500/);
+  });
+
+  test('renders without a sparkline when no series is available', () => {
+    const { container } = render(<KpiCard title="Total Agents" value={12} />);
+    expect(container.querySelector('[class*="sparkline"]')).not.toBeInTheDocument();
+  });
 });
