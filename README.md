@@ -92,23 +92,40 @@ Coordinator Agent
 
 ## Project Structure
 
+ai-net is split into three main projects, `backend/`, `frontend/`, and `smart-contracts/`, each with its own `package.json`, tests, and scripts. The root `package.json` provides shared commands, such as `npm run gate`, which runs the backend and frontend quality checks.
+
 ```
 ai-net/
-├── src/
-│   ├── registry/        # Agent registry (on-chain + local cache)
-│   ├── coordinator/     # Task decomposition and agent orchestration
-│   ├── agents/          # Specialized agent implementations
-│   │   ├── research/
-│   │   ├── risk/
-│   │   ├── coding/
-│   │   ├── design/
-│   │   └── report/
-│   └── payment/         # Stellar payment layer
-├── contracts/           # Soroban smart contracts
+├── backend/             # Node.js / TypeScript API and agent runtime
+│   ├── src/
+│   │   ├── agents/      # Research, Risk, Coding, Design, and Report agents
+│   │   ├── api/         # HTTP API
+│   │   ├── coordinator/ # Task decomposition and agent orchestration
+│   │   ├── db/          # Database access and migrations
+│   │   ├── payment/     # Stellar payment layer
+│   │   └── registry/    # Agent registry
+│   ├── scripts/
+│   └── tests/
+├── frontend/            # React + Vite web app
+│   ├── src/             # Components, pages, hooks, and services
+│   ├── scripts/
+│   └── tests/
+├── smart-contracts/     # Soroban contracts and TypeScript tooling
+│   ├── contracts/       # Rust contract crates
+│   ├── src/             # TypeScript contract clients and utilities
+│   ├── scripts/         # Deployment, upgrade, and verification scripts
+│   ├── docs/            # Contract-specific documentation
+│   └── tests/
+├── src/                 # Standalone UI modules, not part of the frontend/ app
 ├── tests/
-├── docs/
+│   └── e2e/             # Cross-stack end-to-end tests
+├── docs/                # Architecture, setup, API, and operations guides
+├── .github/             # CI workflows and pull request template
+├── docker-compose.yml   # Local full-stack environment
+├── package.json         # Root commands (gate, lint, test, ...)
+├── AGENTS.md            # Guidelines for AI coding agents
 ├── CONTRIBUTING.md
-├── ISSUES.md
+├── SECURITY.md
 └── README.md
 ```
 
@@ -312,7 +329,7 @@ ai-net is an open-source project and **contributions are welcome at every level*
 - Read our **[CONTRIBUTING.md](CONTRIBUTING.md)** for our SDLC, branching rules, Conventional Commits, and review checklists.
 - For AI agent contributors, see **[AGENTS.md](AGENTS.md)** for architectural standards and code invariants.
 
-Looking for a place to start? Check [ISSUES.md](ISSUES.md) or browse [good first issues](../../issues?q=label%3A%22good+first+issue%22).
+Looking for a place to start? Browse the [open issues](../../issues) or filter by [good first issues](../../issues?q=label%3A%22good+first+issue%22).
 
 ---
 
